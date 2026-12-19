@@ -8,6 +8,7 @@ exclude = ["bindings"]
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/what-the-sid/keptdb"
 rust-version = "1.89"
 keywords = ["memory", "agent", "embedded", "database", "llm"]
 categories = ["database-implementations"]

@@ -16,6 +16,9 @@ classifiers = [
 ]
 dynamic = ["version"]
 
+[project.urls]
+Repository = "https://github.com/what-the-sid/keptdb"
+
 [tool.maturin]
 module-name = "keptdb._keptdb"
 python-source = "python"
