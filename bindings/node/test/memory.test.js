@@ -11,6 +11,28 @@ const { Memory } = require('..')
 const folder = mkdtempSync(join(tmpdir(), 'keptdb-'))
 test.after(() => rmSync(folder, { recursive: true, force: true }))
 
+test('the short calls: set, add, get, history, save, find', () => {
+  const memory = new Memory(join(folder, 'short.db'))
+  memory.set('maya', 'city', 'Kochi', { since: '2024-01-10' })
+  memory.set('maya', 'city', 'Pune', { since: '2025-06-01' })
+  memory.add('maya', 'allergy', 'peanuts', { since: '2024-01-10' })
+  memory.add('maya', 'allergy', 'shellfish', { since: '2025-01-01' })
+  assert.equal(memory.get('maya', 'city'), 'Pune')
+  assert.equal(memory.get('maya', 'city', { at: '2024-08-01' }), 'Kochi')
+  assert.equal(memory.get('maya', 'employer'), null)
+  assert.deepEqual(memory.get('maya', 'allergy').sort(), ['peanuts', 'shellfish'])
+  assert.deepEqual(memory.history('maya', 'city').map(h => [h.value, h.until]), [['Kochi', '2025-06-01'], ['Pune', null]])
+  assert.equal(memory.remove('maya', 'allergy', 'shellfish'), true)
+  assert.deepEqual(memory.get('maya', 'allergy'), ['peanuts'])
+  const guess = memory.set('maya', 'city', 'Paris', { since: '2026-01-01', trust: 'agent', source: 'a guess' })
+  assert.equal(guess.held, true)
+  assert.equal(memory.get('maya', 'city'), 'Pune')
+  assert.throws(() => memory.add('maya', 'city', 'Goa'), /one value at a time/)
+  assert.throws(() => memory.set('maya', 'allergy', 'dust'), /several values/)
+  assert.equal(memory.save('notes', 'Maya likes long walks.\n\nHer dog is called Biscuit.'), 1)
+  assert.deepEqual(memory.find('dog'), ['Her dog is called Biscuit.'])
+})
+
 test('a fact is replaced, kept in history, and guarded by trust', () => {
   const memory = new Memory(join(folder, 'facts.db'))
   const first = memory.store({

@@ -29,7 +29,7 @@ impl Native {
     /// Run one tool. `arguments` and the result are JSON text.
     fn call(&mut self, tool: &str, arguments: &str) -> PyResult<String> {
         let args = serde_json::from_str(arguments).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        self.tools.call(tool, &args).map(|v| v.to_string()).map_err(PyValueError::new_err)
+        self.tools.call_from_code(tool, &args).map(|v| v.to_string()).map_err(PyValueError::new_err)
     }
 }
 

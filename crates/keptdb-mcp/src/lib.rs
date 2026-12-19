@@ -218,6 +218,28 @@ impl Tools {
         }
     }
 
+    /// Run a tool, or one of two calls that only programs make: `define` an
+    /// attribute, or `retract` a value. The language packages use this.
+    /// Agents get the nine tools of [`Tools::call`].
+    pub fn call_from_code(&mut self, name: &str, args: &Value) -> ToolResult {
+        match name {
+            "define" => {
+                let attribute = text(args, "attribute")?;
+                let many = args.get("many").and_then(Value::as_bool).unwrap_or(false);
+                let cardinality = if many { Cardinality::Many } else { Cardinality::One };
+                self.engine.store.define_attribute(attribute, cardinality, opt(args, "definition").unwrap_or("")).map_err(err)?;
+                Ok(json!({ "defined": attribute, "cardinality": if many { "many" } else { "one" } }))
+            }
+            "retract" => {
+                let (subject, attribute, value) = (text(args, "subject")?, text(args, "attribute")?, text(args, "value")?);
+                let at = time(args, "at")?.unwrap_or_else(now_ms);
+                let ended = self.engine.store.retract(subject, attribute, value, at).map_err(err)?;
+                Ok(json!({ "ended": ended }))
+            }
+            _ => self.call(name, args),
+        }
+    }
+
     fn catalogue(&self) -> Result<Vec<Value>, String> {
         Ok(self.engine.store.attributes().map_err(err)?.into_iter().map(|(name, card, definition)| {
             json!({ "attribute": name, "cardinality": if card == Cardinality::One { "one" } else { "many" }, "definition": definition })

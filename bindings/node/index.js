@@ -20,12 +20,87 @@ class Memory {
    */
   constructor(path, options = {}) {
     this.native = new Native(String(path), options.model ?? null)
+    this.kinds = {}
   }
 
   call(tool, args = {}) {
     const given = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined && v !== null))
     return JSON.parse(this.native.call(tool, JSON.stringify(given)))
   }
+
+  // ---- the short way ----
+
+  many(attribute) {
+    if (!(attribute in this.kinds)) {
+      this.kinds = Object.fromEntries(this.call('fact').catalogue.map(a => [a.attribute, a.cardinality === 'many']))
+    }
+    return this.kinds[attribute]
+  }
+
+  ensure(attribute, many) {
+    const known = this.many(attribute)
+    if (known === undefined) this.define(attribute, '', { many })
+    else if (known !== many) {
+      throw new Error(known
+        ? `'${attribute}' holds several values at once: use add() and remove()`
+        : `'${attribute}' holds one value at a time: use set()`)
+    }
+  }
+
+  /**
+   * Describe an attribute before using it. Optional: set() and add() define
+   * an attribute the first time they see it. `many: false` means one value at
+   * a time (a city, a plan); `many: true` means values add up (allergies).
+   */
+  define(attribute, description = '', { many = false } = {}) {
+    this.call('define', { attribute, many, definition: description })
+    this.kinds[attribute] = many
+  }
+
+  /** Record the value of something that has one value at a time. Options: since, source, trust. */
+  set(subject, attribute, value, { since, source, trust = 'user' } = {}) {
+    this.ensure(attribute, false)
+    return this.call('store', { subject, attribute, value: String(value), valid_from: since, source, trust }).fact
+  }
+
+  /** Add a value to something that holds several. Options: since, source, trust. */
+  add(subject, attribute, value, { since, source, trust = 'user' } = {}) {
+    this.ensure(attribute, true)
+    return this.call('store', { subject, attribute, value: String(value), valid_from: since, source, trust }).fact
+  }
+
+  /** Say a value stopped being true. It stays in the history. */
+  remove(subject, attribute, value, { since } = {}) {
+    return this.call('retract', { subject, attribute, value: String(value), at: since }).ended > 0
+  }
+
+  /** What is true now, or on a date ({at}). A value or null; an array for attributes that hold several. */
+  get(subject, attribute, { at } = {}) {
+    const many = this.many(attribute)
+    if (many === undefined) return null
+    const reply = at === undefined ? this.call('fact', { subject, attribute }) : this.call('timeline', { subject, attribute, at })
+    const values = reply.values ?? []
+    return many ? values : (values[0] ?? null)
+  }
+
+  /** Every value recorded, oldest first: {value, since, until, source, trust}. */
+  history(subject, attribute) {
+    if (this.many(attribute) === undefined) return []
+    return (this.call('timeline', { subject, attribute }).history ?? []).filter(f => !f.held)
+      .map(f => ({ value: f.value, since: f.valid_from, until: f.valid_to, source: f.source, trust: f.trust }))
+  }
+
+  /** Store a document, or a new version of it. Returns its version number. */
+  save(name, text, { source, trust = 'document' } = {}) {
+    return this.call('store', { name, text, source, trust }).version
+  }
+
+  /** The passages that best match a question, best first, as text. */
+  find(query, { limit = 5 } = {}) {
+    return (this.call('search', { query, limit }).results ?? []).map(r => r.text)
+  }
+
+  // ---- the full tools, as an agent sees them ----
 
   /** Save a document ({name, text}) or a fact ({subject, attribute, value}). */
   store(args) { return this.call('store', args) }

@@ -51,6 +51,33 @@ def check_facts(folder):
         raise AssertionError("an unknown attribute was accepted")
 
 
+def check_short_calls(folder):
+    memory = Memory(os.path.join(folder, "short.db"))
+    memory.set("maya", "city", "Kochi", since="2024-01-10")
+    memory.set("maya", "city", "Pune", since="2025-06-01")
+    memory.add("maya", "allergy", "peanuts", since="2024-01-10")
+    memory.add("maya", "allergy", "shellfish", since="2025-01-01")
+    assert memory.get("maya", "city") == "Pune"
+    assert memory.get("maya", "city", at="2024-08-01") == "Kochi"
+    assert memory.get("maya", "city", at="2020-01-01") is None
+    assert sorted(memory.get("maya", "allergy")) == ["peanuts", "shellfish"]
+    assert memory.get("maya", "employer") is None and memory.history("maya", "employer") == []
+    assert [(h["value"], h["until"]) for h in memory.history("maya", "city")] == [("Kochi", "2025-06-01"), ("Pune", None)]
+    assert memory.remove("maya", "allergy", "shellfish") and memory.get("maya", "allergy") == ["peanuts"]
+    guess = memory.set("maya", "city", "Paris", since="2026-01-01", trust="agent", source="a guess")
+    assert guess["held"] and memory.get("maya", "city") == "Pune"
+    for wrong in (lambda: memory.add("maya", "city", "Goa"), lambda: memory.set("maya", "allergy", "dust")):
+        try:
+            wrong()
+            raise AssertionError("the wrong kind of write was accepted")
+        except ValueError:
+            pass
+    assert memory.save("notes", "Maya likes long walks.\n\nHer dog is called Biscuit.") == 1
+    assert memory.find("dog") == ["Her dog is called Biscuit."]
+    # A second handle on the same file learns the attributes from the file.
+    assert Memory(os.path.join(folder, "short.db")).get("maya", "allergy") == ["peanuts"]
+
+
 def check_documents(folder):
     memory = Memory(os.path.join(folder, "documents.db"))
     memory.store(name="handbook", text="Office hours are 9 to 5.\n\nLunch is at noon.", source="test")
@@ -83,6 +110,7 @@ def check_meaning(folder, model):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         check_facts(folder)
+        check_short_calls(folder)
         check_documents(folder)
         model = os.environ.get("KEPTDB_TEST_MODEL")
         if model:

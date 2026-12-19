@@ -3,17 +3,21 @@
     from keptdb import Memory
 
     memory = Memory("memory.db")
-    memory.store(subject="Asha", attribute="lives_in", value="Kochi",
-                 cardinality="one", definition="the city a person lives in",
-                 valid_from="2024-01-10", trust="user", source="chat")
-    memory.store(subject="Asha", attribute="lives_in", value="Pune",
-                 valid_from="2025-06-01", trust="user", source="chat")
-    memory.fact("Asha", "lives_in")["values"]      # ['Pune']
 
-Every method returns a dict. Lookups carry a "status": "found",
-"not_recorded", "conflicting", or for search "weak_match". A request the
-store refuses (a missing argument, an unknown attribute) raises ValueError
-with a message that says what to do.
+    memory.set("sam", "city", "Kochi", since="2024-01-10")
+    memory.set("sam", "city", "Pune", since="2025-06-01")   # replaces Kochi
+    memory.add("sam", "allergy", "peanuts")                  # adds to a list
+
+    memory.get("sam", "city")                    # 'Pune'
+    memory.get("sam", "city", at="2024-08-01")   # 'Kochi'
+    memory.get("sam", "allergy")                 # ['peanuts']
+    memory.get("sam", "employer")                # None
+
+`set`, `add`, `remove`, `get` and `history` are the short way to work with
+facts. The longer methods (`store`, `fact`, `timeline`, ...) are the same
+tools an agent gets; they return dicts with a "status" and every detail.
+A request the store refuses raises ValueError with a message that says what
+to do.
 """
 
 import json
@@ -38,10 +42,97 @@ class Memory:
 
     def __init__(self, path, model=None):
         self._native = Native(str(path), model)
+        self._kinds = {}
 
     def _call(self, tool, **arguments):
         given = {k: v for k, v in arguments.items() if v is not None}
         return json.loads(self._native.call(tool, json.dumps(given)))
+
+    # ---- the short way ----
+
+    def _many(self, attribute):
+        """True if the attribute holds several values, False if one, None if unknown."""
+        if attribute not in self._kinds:
+            self._kinds = {a["attribute"]: a["cardinality"] == "many" for a in self._call("fact")["catalogue"]}
+        return self._kinds.get(attribute)
+
+    def _ensure(self, attribute, many):
+        known = self._many(attribute)
+        if known is None:
+            self.define(attribute, many=many)
+        elif known != many:
+            raise ValueError(
+                f"'{attribute}' holds several values at once: use add() and remove()" if known
+                else f"'{attribute}' holds one value at a time: use set()")
+
+    def define(self, attribute, description="", *, many=False):
+        """Describe an attribute before using it. Optional: `set` and `add`
+        define an attribute the first time they see it.
+
+        many=False: a subject has one value at a time (a city, a plan); a new
+        value replaces the old one. many=True: values add up (allergies,
+        languages). The description helps an agent pick the right attribute.
+        """
+        self._call("define", attribute=attribute, many=many, definition=description)
+        self._kinds[attribute] = many
+
+    def set(self, subject, attribute, value, *, since=None, source=None, trust="user"):
+        """Record the value of something that has one value at a time.
+
+        A newer value replaces the older one, which stays in the history.
+        since: when it became true, a date like "2026-03-14"; default now.
+        trust: "user", "document", "tool", "web" or "agent". A less trusted
+        source cannot replace a more trusted one; its claim is held instead.
+        Returns the recorded fact; fact["held"] is True if it was not believed.
+        """
+        self._ensure(attribute, many=False)
+        return self._call("store", subject=subject, attribute=attribute, value=str(value),
+                          valid_from=since, source=source, trust=trust)["fact"]
+
+    def add(self, subject, attribute, value, *, since=None, source=None, trust="user"):
+        """Add a value to something that holds several, such as allergies."""
+        self._ensure(attribute, many=True)
+        return self._call("store", subject=subject, attribute=attribute, value=str(value),
+                          valid_from=since, source=source, trust=trust)["fact"]
+
+    def remove(self, subject, attribute, value, *, since=None):
+        """Say a value stopped being true. It stays in the history."""
+        return self._call("retract", subject=subject, attribute=attribute, value=str(value), at=since)["ended"] > 0
+
+    def get(self, subject, attribute, *, at=None):
+        """What is true now, or was true on a date.
+
+        One value at a time: the value, or None if nothing is recorded.
+        Several values: a list, empty if nothing is recorded.
+        Use `fact` to also see the source, the dispute status and the reason.
+        """
+        many = self._many(attribute)
+        if many is None:
+            return None
+        if at is None:
+            values = self._call("fact", subject=subject, attribute=attribute)["values"]
+        else:
+            values = self._call("timeline", subject=subject, attribute=attribute, at=at).get("values", [])
+        return values if many else (values[0] if values else None)
+
+    def history(self, subject, attribute):
+        """Every value recorded, oldest first, as dicts with value, since,
+        until (None while still true), source and trust."""
+        if self._many(attribute) is None:
+            return []
+        facts = self._call("timeline", subject=subject, attribute=attribute).get("history", [])
+        return [{"value": f["value"], "since": f["valid_from"], "until": f["valid_to"],
+                 "source": f["source"], "trust": f["trust"]} for f in facts if not f["held"]]
+
+    def save(self, name, text, *, source=None, trust="document"):
+        """Store a document, or a new version of it. Returns its version number."""
+        return self._call("store", name=name, text=text, source=source, trust=trust)["version"]
+
+    def find(self, query, *, limit=5):
+        """The passages that best match a question, best first, as text."""
+        return [r["text"] for r in self._call("search", query=query, limit=limit).get("results", [])]
+
+    # ---- the full tools, as an agent sees them ----
 
     def store(self, *, name=None, text=None, subject=None, attribute=None, value=None,
               valid_from=None, cardinality=None, definition=None, new_attribute=None,

@@ -29,6 +29,6 @@ impl Native {
     #[napi]
     pub fn call(&mut self, tool: String, arguments: String) -> Result<String> {
         let args = serde_json::from_str(&arguments).map_err(|e| Error::from_reason(e.to_string()))?;
-        self.tools.call(&tool, &args).map(|v| v.to_string()).map_err(Error::from_reason)
+        self.tools.call_from_code(&tool, &args).map(|v| v.to_string()).map_err(Error::from_reason)
     }
 }

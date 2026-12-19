@@ -698,6 +698,8 @@ dependencies = [
  "keptdb-core",
  "memmap2",
  "model2vec-rs",
+ "serde_json",
+ "tokenizers",
 ]
 
 [[package]]

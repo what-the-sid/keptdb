@@ -6,21 +6,17 @@ KeptDB is an embedded memory store, like SQLite for what your agent has learned.
 
 Most agent memory is a pile of text chunks with vector search on top. Ask it where someone lives and it returns every city they ever mentioned. KeptDB keeps **facts** next to the text: each fact has a time it became true, a source, and a trust level, so a new value replaces an old one, the old one stays in history, and a question with no answer gets "not recorded" instead of a guess.
 
-```console
-$ keptdb memory.db attr lives_in one "the city a person lives in"
-$ keptdb memory.db put Asha lives_in Kochi --at 2024-01-10
-$ keptdb memory.db put Asha lives_in Pune  --at 2025-06-01
+```python
+from keptdb import Memory
 
-$ keptdb memory.db fact Asha lives_in
-status: found
-#2 Asha / lives_in = Pune  [valid 2025-06-01 onward; trust user]
+memory = Memory("memory.db")
 
-$ keptdb memory.db fact Asha lives_in --at 2024-08-01
-status: found
-#1 Asha / lives_in = Kochi  [valid 2024-01-10 to 2025-06-01; trust user]
+memory.set("maya", "city", "Kochi", since="2024-01-10")
+memory.set("maya", "city", "Pune",  since="2025-06-01")   # she moved
 
-$ keptdb memory.db fact Asha works_at
-status: not recorded
+memory.get("maya", "city")                    # 'Pune'    what is true now
+memory.get("maya", "city", at="2024-08-01")   # 'Kochi'   what was true then
+memory.get("maya", "employer")                # None      never told, so no guess
 ```
 
 ## Why use it
@@ -79,102 +75,109 @@ npm run build
 
 Packages on crates.io, PyPI and npm are planned.
 
-## Build an app with it: a support assistant
+## Build an app with it: an assistant that remembers you
 
-A walk through a small app in Python. Each step shows the code, what it does, and what comes back. The whole file is [bindings/python/examples/support_assistant.py](bindings/python/examples/support_assistant.py); the outputs below are from running it.
+A chat assistant forgets everything when the conversation ends. Here is the memory behind one that does not, in Python. Every output below comes from running [bindings/python/examples/assistant_memory.py](bindings/python/examples/assistant_memory.py).
 
-**1. Open a memory file.** One file holds everything. The model is optional: it lets search match meaning, not only words.
+**1. Open a memory file.** One file holds everything.
 
 ```python
 from keptdb import Memory
 
-memory = Memory("support.db", model="minishlab/potion-base-8M")   # 30 MB, downloaded once
+memory = Memory("assistant.db", model="minishlab/potion-base-8M")
 ```
 
-**2. Record what you know about a customer.** A fact is a subject, an attribute and a value, with the date it became true and where it came from. The first time you use an attribute you say whether a customer has `one` value for it or `many`.
+The model is optional: 30 MB, downloaded once, and it lets search match meaning as well as words.
+
+**2. Save what the user tells you.** In January, Maya mentions her diet, her city and an allergy.
 
 ```python
-memory.store(subject="acme", attribute="plan", value="Pro", cardinality="one",
-             definition="the subscription plan a customer is on",
-             valid_from="2026-01-05", trust="tool", source="billing system")
-memory.store(subject="acme", attribute="uses_integration", value="Slack", cardinality="many",
-             definition="an integration the customer has turned on",
-             valid_from="2026-01-05", trust="tool", source="billing system")
+memory.set("maya", "diet", "vegetarian", since="2026-01-10", source="chat, 10 Jan")
+memory.set("maya", "city", "Bengaluru",  since="2026-01-10", source="chat, 10 Jan")
+memory.add("maya", "allergy", "peanuts", since="2026-01-10", source="chat, 10 Jan")
 ```
 
-**3. Record changes the same way.** You never update or delete. You say the new thing, and the rules work out what it replaces.
+There are two ways to save, and the difference matters:
+
+| Call | Use it for | A new value |
+|---|---|---|
+| `set` | Something with **one value at a time**: a diet, a city, a plan, a port number | replaces the old one |
+| `add` | Something that can have **several at once**: allergies, languages, team members | joins the others; `remove` takes one out |
+
+This is the one thing KeptDB has to know about your data, because it decides whether "vegan" replaces "vegetarian" (yes) and whether "shellfish" replaces "peanuts" (no). The documentation calls it *cardinality*: `one` or `many`.
+
+**3. Save changes the same way.** In March she goes vegan and discovers a second allergy. You do not look up the old value or delete anything.
 
 ```python
-memory.store(subject="acme", attribute="plan", value="Enterprise",
-             valid_from="2026-03-01", trust="tool", source="billing system")
-memory.store(subject="acme", attribute="uses_integration", value="Jira",
-             valid_from="2026-03-10", trust="user", source="chat with Dana, 10 March")
+memory.set("maya", "diet", "vegan",        since="2026-03-02", source="chat, 2 Mar")
+memory.add("maya", "allergy", "shellfish", since="2026-03-02", source="chat, 2 Mar")
 
-memory.fact("acme", "plan")["values"]               # ['Enterprise']       the upgrade replaced Pro
-memory.fact("acme", "uses_integration")["values"]   # ['Slack', 'Jira']    a "many" attribute adds up
+memory.get("maya", "diet")      # 'vegan'
+memory.get("maya", "allergy")   # ['peanuts', 'shellfish']
 ```
 
-*Where this helps:* the assistant answers "what plan are they on?" with one value, not with every plan the customer has ever had.
+*Why it matters:* with plain text search, "what is Maya's diet?" finds both "vegetarian" and "vegan" and leaves the model to guess which is current.
 
-**4. Ask about the past.** The old value was not deleted; it has an end date.
+**4. Ask about the past.** Nothing was overwritten; the old value has an end date.
 
 ```python
-memory.timeline("acme", "plan", at="2026-02-15")["values"]   # ['Pro']
+memory.get("maya", "diet", at="2026-02-01")   # 'vegetarian'
+memory.history("maya", "diet")
+# vegetarian   2026-01-10 → 2026-03-02
+# vegan        2026-03-02 → (still true)
 ```
 
-*Where this helps:* a billing question such as "why was I charged the Pro price in February?" has an exact answer.
+*Why it matters:* "why did you suggest paneer last month?" has a real answer.
 
-**5. Let a weak source disagree.** A scraped web page says the customer is on the free plan. It does not overwrite the billing system; the claim is kept as a dispute for a person to settle.
+**5. Let the model guess, safely.** Maya opens a keto recipe and the model concludes she is on a keto diet. Save it as a guess (`trust="agent"`) and it cannot replace what she said herself.
 
 ```python
-memory.store(subject="acme", attribute="plan", value="Free",
-             valid_from="2026-04-01", trust="web", source="a directory listing")
+guess = memory.set("maya", "diet", "keto", since="2026-04-01", trust="agent",
+                   source="guessed from a recipe she opened")
 
-answer = memory.fact("acme", "plan")
-answer["status"]        # 'conflicting'
-answer["values"]        # ['Enterprise']      still believed
-answer["disputed_by"]   # the 'Free' claim, with its source
+guess["held"]                           # True       recorded, but not believed
+memory.get("maya", "diet")              # 'vegan'    unchanged
+memory.fact("maya", "diet")["status"]   # 'conflicting'   so the assistant can ask her
 ```
 
-*Where this helps:* bad data from a low-quality source cannot silently change what your assistant tells a customer. Trust runs `user` > `document` > `tool` > `web` and `agent`.
+*Why it matters:* one wrong inference does not quietly corrupt the assistant. Trust runs `user` > `document` > `tool` > `web` and `agent`; a weaker source can add to what is known but cannot overrule a stronger one.
 
-**6. Ask for something nobody recorded.**
+**6. Ask for something nobody said.**
 
 ```python
-memory.fact("acme", "account_manager")["status"]   # 'not_recorded'
+memory.get("maya", "employer")   # None
 ```
 
-*Where this helps:* your code can tell "we do not know" from "we know", and the assistant can say so instead of inventing a name.
+*Why it matters:* your code can tell "not known" from "known", so the assistant asks instead of inventing an employer.
 
-**7. Add help articles as documents.** Documents are split into passages, versioned, and searched by keyword first and by meaning when the words do not match.
+**7. Keep longer notes and find them by meaning.**
 
 ```python
-memory.store(name="help/exports", source="help centre",
-             text="Reports can be exported as CSV or PDF from the Reports page.\n\n"
-                  "Exports are limited to 10,000 rows on the Pro plan.")
-memory.store(name="help/exports", source="help centre, April update",        # same name: a new version
-             text="Reports can be exported as CSV or PDF from the Reports page.\n\n"
-                  "Exports are limited to 50,000 rows on the Pro plan.")
+memory.save("maya/notes", source="chat, 2 Mar", text=(
+    "Maya cooks for four people on Sundays and likes meals that take under 40 minutes.\n\n"
+    "She is training for a half marathon in October and runs on Tuesday and Friday mornings.\n\n"
+    "Her sister Priya visits in the first week of every month."))
 
-memory.search("how many rows can I export")["results"][0]["text"]
-# 'Exports are limited to 50,000 rows on the Pro plan.'     the current version
-memory.read("help/exports", version=1)["text"]
-# ...'Exports are limited to 10,000 rows on the Pro plan.'  the earlier one is still there
+memory.find("how long should a recipe take", limit=1)
+# ['Maya cooks for four people on Sundays and likes meals that take under 40 minutes.']
 ```
 
-**8. Build the prompt.** Hand the language model the current facts with their sources, and only the passages that matter:
+The question shares no keyword with the note it found. Saving under the same name again stores a new version and keeps the old one.
+
+**8. Build the prompt.** When Maya asks "Suggest a dinner for Sunday", the assistant sends the model this, and nothing stale:
 
 ```text
-Known about acme:
-- plan = Enterprise (since 2026-03-01, from billing system)
-- uses_integration = Slack (since 2026-01-05, from billing system)
-- uses_integration = Jira (since 2026-03-10, from chat with Dana, 10 March)
+Diet: vegan
+Allergies: peanuts, shellfish
+City: Bengaluru
+Notes: Maya cooks for four people on Sundays and likes meals that take under 40 minutes. ...
 
-Relevant help text:
-- Exports are limited to 50,000 rows on the Pro plan.
+User: Suggest a dinner for Sunday.
 ```
 
-That is the whole pattern: write what you learn as it arrives, ask for what is true when you need it, and pass the model a short, current, sourced context. The same calls exist in [Node.js](bindings/node/README.md) and on the [command line](docs/QUICKSTART.md).
+That is the whole pattern: save what you learn as it arrives, ask for what is true when you need it, and give the model a short, current context instead of the whole chat history.
+
+The same calls exist in [Node.js](bindings/node/README.md) (`memory.set(...)`, `memory.get(...)`) and on the [command line](docs/QUICKSTART.md). When you need the source, the dispute or the reason behind a value, `memory.fact(...)` returns all of it.
 
 ## Give your coding agent a memory
 

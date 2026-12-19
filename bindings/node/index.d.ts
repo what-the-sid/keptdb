@@ -18,6 +18,14 @@ export interface StoreArguments {
 
 export class Memory {
   constructor(path: string, options?: { model?: string })
+  define(attribute: string, description?: string, options?: { many?: boolean }): void
+  set(subject: string, attribute: string, value: string | number, options?: { since?: When; source?: string; trust?: Trust }): Reply
+  add(subject: string, attribute: string, value: string | number, options?: { since?: When; source?: string; trust?: Trust }): Reply
+  remove(subject: string, attribute: string, value: string | number, options?: { since?: When }): boolean
+  get(subject: string, attribute: string, options?: { at?: When }): string | string[] | null
+  history(subject: string, attribute: string): { value: string; since: When; until: When | null; source: string; trust: Trust }[]
+  save(name: string, text: string, options?: { source?: string; trust?: Trust }): number
+  find(query: string, options?: { limit?: number }): string[]
   store(args: StoreArguments): Reply
   search(query: string, options?: { limit?: number; mode?: 'auto' | 'keyword' | 'semantic' | 'hybrid'; max_tokens?: number }): Reply
   grep(text: string, options?: { limit?: number }): Reply

@@ -8,27 +8,33 @@ const { Memory } = require('keptdb')
 
 const memory = new Memory('memory.db')
 
-memory.store({ subject: 'Asha', attribute: 'lives_in', value: 'Kochi',
-               cardinality: 'one', definition: 'the city a person lives in',
-               valid_from: '2024-01-10', trust: 'user', source: 'chat, January' })
-memory.store({ subject: 'Asha', attribute: 'lives_in', value: 'Pune',
-               valid_from: '2025-06-01', trust: 'user', source: 'chat, June' })
+memory.set('maya', 'city', 'Kochi', { since: '2024-01-10' })
+memory.set('maya', 'city', 'Pune', { since: '2025-06-01' })   // replaces Kochi
+memory.add('maya', 'allergy', 'peanuts')                       // adds to a list
 
-memory.fact('Asha', 'lives_in').values                          // ['Pune']
-memory.timeline('Asha', 'lives_in', { at: '2024-08-01' }).values // ['Kochi']
-memory.fact('Asha', 'works_at').status                          // 'not_recorded'
+memory.get('maya', 'city')                         // 'Pune'
+memory.get('maya', 'city', { at: '2024-08-01' })   // 'Kochi'
+memory.get('maya', 'allergy')                      // ['peanuts']
+memory.get('maya', 'employer')                     // null
+memory.history('maya', 'city')                     // both values, with dates
 ```
 
-Documents are stored with versions and searched by keywords, or by meaning
-when a model is given:
+`set` is for something with one value at a time, `add` for something that
+holds several; `remove` ends a value. Both take `{ since, source, trust }`. A
+less trusted source cannot replace a more trusted one: its value is held, and
+`fact(...)` reports `conflicting`.
+
+Search matches keywords, or meaning when a model is given:
 
 ```js
 const memory = new Memory('memory.db', { model: 'minishlab/potion-base-8M' }) // 30 MB, downloaded once
-memory.store({ name: 'handbook', text: 'Office hours are 9 to 5.\n\nLunch is at noon.' })
-memory.search('when does the office open').results
+memory.save('handbook', 'Office hours are 9 to 5.\n\nLunch is at noon.')
+memory.find('when does the office open')
 ```
 
-The methods are the nine agent tools: `store`, `search`, `grep`, `read`,
+For every detail (source, dispute, reason) use the nine agent tools, which
+are also methods:
+ `store`, `search`, `grep`, `read`,
 `fact`, `timeline`, `resolve`, `undo`, `forget`. Each returns an object;
 lookups carry a `status` (`found`, `not_recorded`, `conflicting`,
 `weak_match`). A refused request throws an `Error` whose message says what to
