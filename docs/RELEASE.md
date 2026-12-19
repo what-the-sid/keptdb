@@ -17,8 +17,7 @@ sh bench/run.sh
 ## Before the first release
 
 1. Make the repository public.
-2. Decide where `ARCHITECTURE.md` and `BUILD_PLAN.md` live; the README links to them.
-3. Build the Python wheels and Node modules for Linux and Windows as well.
+2. Build the Python wheels and Node modules for Linux and Windows as well.
    The ones built by the commands above are for the machine they ran on.
 
 ## Publish, in this order

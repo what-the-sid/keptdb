@@ -1,203 +1,212 @@
 # KeptDB
 
-A local memory store that knows what is still true, what changed, and what it does not know, with a record of why.
+**Memory for AI agents and apps that knows what is still true.**
 
-KeptDB is a library, not a service: one file on disk, no server and no GPU. It keeps facts with the period each was true, the source and trust of each, the disputes between sources, and versioned documents with keyword and meaning search. A small model may propose facts from text; fixed rules decide what is believed.
+KeptDB is an embedded memory store, like SQLite for what your agent has learned. It is a library, not a service: one file on disk, no server, no GPU, no API key.
 
-Version 0.1 runs on desktops and servers. Design: [ARCHITECTURE.md](../ARCHITECTURE.md). Plan: [BUILD_PLAN.md](../BUILD_PLAN.md).
+Most agent memory is a pile of text chunks with vector search on top. Ask it where someone lives and it returns every city they ever mentioned. KeptDB keeps **facts** next to the text: each fact has a time it became true, a source, and a trust level, so a new value replaces an old one, the old one stays in history, and a question with no answer gets "not recorded" instead of a guess.
 
-## Start here
+```console
+$ keptdb memory.db attr lives_in one "the city a person lives in"
+$ keptdb memory.db put Asha lives_in Kochi --at 2024-01-10
+$ keptdb memory.db put Asha lives_in Pune  --at 2025-06-01
 
-| To | Read |
-|---|---|
-| Try it in five minutes | [docs/QUICKSTART.md](docs/QUICKSTART.md) |
-| Give an agent a memory | [Search and agent tools](#search-and-agent-tools) below |
-| Use it from Python or Node.js | [bindings/python](bindings/python/README.md), [bindings/node](bindings/node/README.md) |
-| Read or repair the file without KeptDB | [docs/FORMAT.md](docs/FORMAT.md) |
-| See how the numbers here were measured | [bench/README.md](bench/README.md) |
+$ keptdb memory.db fact Asha lives_in
+status: found
+#2 Asha / lives_in = Pune  [valid 2025-06-01 onward; trust user]
 
-## Layout
+$ keptdb memory.db fact Asha lives_in --at 2024-08-01
+status: found
+#1 Asha / lives_in = Kochi  [valid 2024-01-10 to 2025-06-01; trust user]
 
-| Path | Contents |
-|---|---|
-| `crates/keptdb-core` | The library: storage on SQLite, the operation log, the fact rules, reads |
-| `crates/keptdb-core/tests/rules.rs` | 19 rule tests; the first 13 are ported from the Python prototype |
-| `crates/keptdb-core/src/content.rs` | Versioned content: passages, versions, diff, snapshots, rollback |
-| `crates/keptdb-core/tests/properties.rs` | 5 property tests over random write sequences |
-| `crates/keptdb-core/tests/content.rs` | 12 tests for versioned content |
-| `crates/keptdb-core/tests/corrections.rs` | 14 tests for aliases, undo, conflict resolution and durability |
-| `crates/keptdb-cli` | The `keptdb` command-line tool |
-| `crates/keptdb-cli/tests/kill.rs` | Kill test: 40 kills of a writing process, then recovery checks |
-
-## Search and agent tools
-
-Two more crates sit on top of the core:
-
-| Crate | What it is |
-|---|---|
-| `keptdb-search` | Vector files beside the database, embedders, and adaptive search |
-| `keptdb-mcp` | Nine agent tools and a Model Context Protocol server for them |
-| `keptdb-extract` | Reads text for facts: the model, the checks, subject linking and the queue |
-| `bindings/python`, `bindings/node` | The same nine tools as a Python and a Node.js package |
-
-**Adaptive search.** A query first runs as a keyword search that requires every
-word. If any passage matches, that is the answer and no embedding model runs.
-Otherwise the query is embedded, and results by meaning are interleaved with
-partial keyword matches. The result says which path ran and carries a status:
-`found`, `weak_match` (leads, not answers) or `not_recorded`.
-
-**Vector files.** `<database>.vectors/<embedder>/` holds three append-only
-files: one bit per dimension for scanning, one byte per dimension for
-re-ranking the best candidates, and the passage ids. There is no graph index.
-The files are derived data: delete them and they are rebuilt on the next open.
-
-**Embedders.** The default needs no download: it hashes words and character
-trigrams, so it catches typos and word forms but not paraphrase. Build with
-`--features model2vec` to use a Model2Vec static embedding model, which is
-downloaded from Hugging Face on first use (30 MB for `minishlab/potion-base-8M`).
-
-**Run the server:**
-
-```
-cargo build --release -p keptdb-mcp --features model2vec
-target/release/keptdb-mcp memory.db --model minishlab/potion-base-8M
+$ keptdb memory.db fact Asha works_at
+status: not recorded
 ```
 
-It reads one JSON-RPC message per line on standard input and writes replies on
-standard output. To register it with an MCP client, give the client that
-command. The tools are `store`, `search`, `grep`, `read`, `fact`, `timeline`,
-`resolve`, `undo` and `forget`.
+## Why use it
 
-**Measured on this laptop (Apple Silicon, release build):**
-
-| What | Result |
+| Problem with plain vector memory | What KeptDB does |
 |---|---|
-| Scan 1,000,000 vectors of 256 dimensions, re-rank 200 | 2.2 to 2.5 ms per query, 296 MB on disk |
-| Scan 1,000,000 vectors of 768 dimensions, re-rank 200 | 4.2 to 5.0 ms per query, 872 MB on disk |
-| Server start, 7 tool calls, exit (model loaded) | 0.49 s, 79 MB peak memory |
-| Server binary with the embedding model support | 9.8 MB |
+| Old and new values both come back, and the model picks one | A new value ends the old one. `fact` returns what is true now |
+| No way to ask "what was true last March?" | Every fact has a validity period. Ask about any point in time |
+| Something read on a web page overwrites what the user said | Sources have trust levels. A weaker source cannot replace a stronger one; the disagreement is kept as a dispute |
+| A missing answer looks like a bad match | Lookups return a status: `found`, `not_recorded`, `conflicting` or `weak_match` |
+| Nobody can say why the memory believes something | Every fact records its source and the rule that produced it. Any write can be undone |
+| Needs a server, a GPU or a cloud API | One file. Runs in-process on a laptop CPU, offline |
 
-The scan figures use random vectors and a warm file cache; they measure speed,
-not accuracy. The accuracy check is `crates/keptdb-search/tests/quality.rs`:
-24 handbook passages, 12 questions that reuse the passage's words and 12 that
-paraphrase it. With `potion-base-8M`, adaptive search put the right passage
-first for 12 of 12 same-word questions (running the embedder for 3 of them) and
-8 of 12 paraphrases (10 of 12 in the top three). Keyword search alone scored 9
-of 12 and 0 of 12. This set is small and written by the same author as the
-code, so treat it as a sanity check, not a benchmark.
+## Where it fits
 
-## Reading text for facts
+- **Coding and task agents** that should remember decisions, findings and dead ends across sessions.
+- **Assistants and support bots** that keep per-user facts which change over time: plans, preferences, addresses, order status.
+- **Desktop apps and local-first tools** that want search and memory without shipping a server.
+- **Document stores for agents**: versioned notes with keyword and meaning search, where every edit is kept.
 
-`keptdb-extract` turns stored text into facts. A small model (GLiNER2, run in
-pure Rust with the `gliner2` crate) proposes relations and entity types; fixed
-steps decide what becomes a fact:
+It is not a general-purpose database, a vector database for millions of documents per second, or a hosted service.
 
-1. Pronouns are replaced with the last subject seen.
-2. Each proposal is checked against the types its attribute allows. This
-   corrects reversed sides and drops attributes that cannot apply.
-3. The attribute's own noun is trimmed from the subject ("the marketing
-   budget" is filed under "marketing").
-4. A new name is filed under an existing subject when exactly one fits
-   ("Asha" under "Asha Rao"). The link is an alias in the log, and `undo`
-   separates the two again.
-5. The store's own rules then decide whether the fact updates, restates or
-   conflicts with what is known.
+## Install
 
-**The queue.** Stored documents are read in log order. The reader keeps its
-position in the database, reads only the passages a new version added, and
-gives each fact its document's version as the source (`notes@v2`) and its
-trust. If the process dies part-way, the version is read again and its facts
-are restatements, so nothing is duplicated.
+KeptDB 0.1 is built from source. You need [Rust](https://rustup.rs) 1.89 or newer.
 
-**New attributes.** Before an attribute is added, it is compared with the
-existing ones by meaning. `resides_in` is refused with a pointer to `lives_in`.
-This needs a real embedding model; with the hashing embedder the check is off.
-
-**Run the server with fact reading:**
-
-```
-cargo build --release -p keptdb-mcp --features model2vec,accelerate
-target/release/keptdb-mcp memory.db --model minishlab/potion-base-8M --extract
-```
-
-Use `gliner` in place of `accelerate` outside macOS. The extraction model is
-about 830 MB and is downloaded on first use. `--extract` also adds two tools,
-`resolve` (list and settle disputes) and `undo` (list recent writes and take
-one back); both are available without it too.
-
-**Measured on this laptop (Apple Silicon, release build):**
-
-| What | Result |
-|---|---|
-| 40 test messages, 94 expected facts: facts found | 86.2% (81 of 94); the Python pipeline of milestone 0 found 86.2% |
-| Extracted facts that are correct | 83.5% (81 of 97); Python 84.4% |
-| Same key for the same thing across two messages | 75.8% (25 of 33); Python 78.8% |
-| Current value correct after both messages, through the store | 83.1% (49 of 59); Python with toy rules 86.4% |
-| Same question answered by keyword search over the messages | 59.3% (35 of 59) |
-| Time per message | 1.8 s (Python: 0.55 s) |
-| Server memory while reading documents | 1.76 GB peak |
-| Server memory when nothing is waiting | 80 MB (the model is loaded only while there is work) |
-| Duplicate attributes caught / new ones wrongly blocked, at similarity 0.60 | 13 of 14 / 0 of 12 |
-
-The messages were written for the experiment by the same author as the code
-and have not been reviewed by another person. The check is
-`crates/keptdb-extract/tests/passages.rs`.
-
-## Build and test
-
-`cargo test --workspace` runs 92 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
+**Command-line tool**
 
 ```bash
-cargo test
+cargo install --git https://github.com/what-the-sid/keptdb keptdb-cli
 ```
 
-## Try it
-
-[docs/QUICKSTART.md](docs/QUICKSTART.md) walks through it with the output of each step. In short:
+**Server for AI agents** (Model Context Protocol)
 
 ```bash
-cargo install --path crates/keptdb-cli
-keptdb demo.db attr lives_in one "the city a person lives in"
-keptdb demo.db put Asha lives_in Kochi --at 2024-01-10
-keptdb demo.db put Asha lives_in Pune --at 2025-06-01
-keptdb demo.db fact Asha lives_in
-keptdb demo.db fact Asha lives_in --at 2024-08-01
-keptdb demo.db why 2
+cargo install --git https://github.com/what-the-sid/keptdb keptdb-mcp --features model2vec
 ```
 
-`--at` takes a date or a whole number. `keptdb` with no arguments lists every command.
+**Python** (3.9 or newer)
 
-## Versioned content
+```bash
+git clone https://github.com/what-the-sid/keptdb && cd keptdb/bindings/python
+pip install maturin && maturin build --release
+pip install target/wheels/keptdb-*.whl
+```
 
-A document is split into passages at blank lines. Each passage is stored once, under the hash of its text. A version is an ordered list of passage hashes, so an edit to one paragraph stores one new passage. A rollback adds a new version; nothing is deleted. A snapshot names a write number, and both documents and facts can be read as of it.
+**Node.js** (18 or newer)
 
-## Corrections
+```bash
+git clone https://github.com/what-the-sid/keptdb && cd keptdb/bindings/node
+npm run build
+```
 
-- **Alias:** `alias "Asha Menon" Asha` makes two names one subject. Facts already written under either name are merged by replaying their writes under the shared key, so the rules decide the result. An alias can be re-pointed; its facts move with it.
-- **Undo:** `undo <write-number>` takes back one put or retraction. The log keeps the write, marked as undone; the facts are derived again without it. `log` lists write numbers.
-- **Conflicts:** `resolve <held-fact-id> accept` records the held value with the user's trust; `keep` rejects it. Both close the conflict and stay on record.
+Packages on crates.io, PyPI and npm are planned.
 
-Corrections are themselves entries in the log, and a full replay reproduces them.
+## Use it
 
-## Durability
+### From the command line
 
-| Mode | A killed process | Power loss | Speed on an Apple-silicon laptop |
-|---|---|---|---|
-| Full (default) | Loses nothing | Loses nothing that was committed | About 240 writes a second (4 ms each) |
-| Fast (`--fast`, `Durability::Fast`) | Loses nothing | May lose the last few writes; the file stays sound | About 9,000 writes a second (0.1 ms each) |
+The [quick start](docs/QUICKSTART.md) is a five-minute walk through storing a fact, replacing it, asking about the past, asking why, and settling a dispute.
 
-Full mode asks macOS for a complete flush on every write, which is what makes it slow. Power loss itself has not been tested; the kill test covers a killed process only.
+### With an AI agent
 
-## Rules
+`keptdb-mcp` gives any MCP client (Claude Code, Claude Desktop, Cursor and others) nine tools: `store`, `search`, `grep`, `read`, `fact`, `timeline`, `resolve`, `undo` and `forget`.
 
-1. A single-value attribute holds one value at a time; a newer value ends the older one.
-2. Valid time decides, not arrival order. A statement about the past takes its place in the past.
-3. A lower-trust source cannot end a higher-trust fact. Its statement is held and listed as a conflict.
-4. A many-value attribute collects values; a value ends only when retracted.
-5. Restating a value adds no fact, but the time of the restatement is kept.
+Claude Code:
 
-Every write is appended to an operation log in the same transaction that applies it. The fact tables can be rebuilt from the log, and the tests check that the rebuild matches.
+```bash
+claude mcp add keptdb -- keptdb-mcp memory.db --model minishlab/potion-base-8M
+```
+
+Any other client, in its MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "keptdb": {
+      "command": "keptdb-mcp",
+      "args": ["memory.db", "--model", "minishlab/potion-base-8M"]
+    }
+  }
+}
+```
+
+`--model` turns on search by meaning with a 30 MB embedding model, downloaded once. Without it, search is by keyword. Add `--extract` (build with `--features model2vec,gliner`) to have stored documents read into facts automatically in the background.
+
+### From Python
+
+```python
+from keptdb import Memory
+
+memory = Memory("memory.db", model="minishlab/potion-base-8M")
+
+# Facts: a new value replaces the old one, and the old one stays in history.
+memory.store(subject="Asha", attribute="lives_in", value="Kochi",
+             cardinality="one", definition="the city a person lives in",
+             valid_from="2024-01-10", trust="user", source="chat")
+memory.store(subject="Asha", attribute="lives_in", value="Pune",
+             valid_from="2025-06-01", trust="user", source="chat")
+
+memory.fact("Asha", "lives_in")["values"]                        # ['Pune']
+memory.timeline("Asha", "lives_in", at="2024-08-01")["values"]  # ['Kochi']
+memory.fact("Asha", "works_at")["status"]                        # 'not_recorded'
+
+# Documents: versioned, searched by keyword or by meaning.
+memory.store(name="handbook", text="Employees may work from home two days a week.")
+memory.search("remote working policy")["results"][0]["text"]
+```
+
+### From Node.js
+
+```js
+const { Memory } = require('keptdb')
+
+const memory = new Memory('memory.db')
+memory.store({ subject: 'Asha', attribute: 'lives_in', value: 'Pune',
+               cardinality: 'one', trust: 'user', source: 'chat' })
+memory.fact('Asha', 'lives_in').values   // ['Pune']
+```
+
+More in [bindings/python](bindings/python/README.md) and [bindings/node](bindings/node/README.md).
+
+## How it works
+
+Five rules decide what is believed. Models may propose facts; they never decide.
+
+1. An attribute that holds one value at a time (such as `lives_in`) keeps one: a newer value ends the older one.
+2. The time a fact became true decides, not the order it arrived in. A late statement about the past takes its place in the past.
+3. A less trusted source cannot replace a more trusted one. Its claim is held as a dispute until someone settles it.
+4. An attribute that holds many values (such as `speaks`) collects them.
+5. Saying the same thing again adds nothing new, but the time it was confirmed is kept.
+
+Every write goes into an append-only log in the same transaction, and the facts can be rebuilt from that log at any time. Storage is SQLite in WAL mode. Search runs keywords first and uses the embedding model only when keywords are not enough. Details: [docs/INTERNALS.md](docs/INTERNALS.md) and [docs/FORMAT.md](docs/FORMAT.md).
+
+## Benchmarks
+
+Hardware: Apple M3 Pro, release build. Every number comes from a test in this repository; run `sh bench/run.sh` to reproduce them on your machine. Method, raw output and limits are in [bench/README.md](bench/README.md).
+
+**Does the fact layer help?** 40 conversational messages where values change over time, then one question per fact: "what is the current value?"
+
+| Method | Current value correct |
+|---|---|
+| Keyword search over the raw messages | 59.3% (35 of 59) |
+| **KeptDB: messages read into facts, then `fact` lookup** | **83.1% (49 of 59)** |
+
+**Search quality.** 24 passages, with questions that paraphrase the passage instead of reusing its words:
+
+| Method | Right passage first | In top three |
+|---|---|---|
+| Keyword search only | 0 of 12 | 0 of 12 |
+| **KeptDB adaptive search (30 MB model)** | **8 of 12** | **10 of 12** |
+
+When the question reuses the passage's words, adaptive search puts the right passage first 12 times out of 12 and runs the embedding model for only 3 of them.
+
+**Speed and size.**
+
+| Measure | Result |
+|---|---|
+| Writes, flushed to disk on every write | 243 per second |
+| Writes, fast mode | 8,486 per second |
+| Vector search over 1,000,000 passages (256 dimensions) | 2.3 ms per query |
+| Server memory, embedding model loaded | 80 MB |
+| Server binary | 10 MB (19 MB with fact extraction) |
+| Embedding model download | 30 MB |
+
+These are small internal test sets, useful for showing that the parts work and for catching regressions. KeptDB has not yet been run on public benchmarks such as LongMemEval.
+
+## Status
+
+Version 0.1, for desktops and servers. Known limits:
+
+- **Automatic fact extraction is imperfect.** About one extracted fact in six is wrong, and reading costs about 2 seconds per message and 1.8 GB of memory while it runs. Facts you store directly are exact.
+- **Built from source.** No prebuilt packages yet.
+- **No mobile packages yet.** iOS and Android are in progress.
+- **The file format may change** before 1.0; a change will come with a migration.
+
+## Documentation
+
+| | |
+|---|---|
+| [Quick start](docs/QUICKSTART.md) | Five minutes with the command-line tool |
+| [Python](bindings/python/README.md), [Node.js](bindings/node/README.md) | The language packages |
+| [Internals](docs/INTERNALS.md) | Crates, search, extraction, corrections, durability |
+| [File format](docs/FORMAT.md) | Every table, readable with plain `sqlite3` |
+| [Benchmarks](bench/README.md) | How the numbers were measured |
 
 ## Licence
 
-Apache 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). KeptDB ships no model. The two it can use are downloaded from the Hugging Face hub when asked for: `minishlab/potion-base-8M` (MIT) for search by meaning and `fastino/gliner2-base-v1` (Apache 2.0) for reading text into facts.
+Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). KeptDB ships no model weights; the optional models are downloaded from Hugging Face under their own licences (`minishlab/potion-base-8M`, MIT; `fastino/gliner2-base-v1`, Apache 2.0).

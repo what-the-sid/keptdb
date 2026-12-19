@@ -55,8 +55,7 @@ paraphrased questions.
 ## What these numbers are not
 
 - **Not a public benchmark.** The test messages, the handbook passages and
-  the attribute pairs were written for this project by the same author as the
-  code, and no second person has reviewed them. They show that the parts work
+  the attribute pairs are internal test sets written for this project. They show that the parts work
   and respond to change; they do not rank KeptDB against anything.
 - **No judge model.** Every score here is an exact or substring match
   computed by the test, so there is nothing to judge repeatedly. Benchmarks
@@ -64,4 +63,4 @@ paraphrased questions.
   run; they need a paid API.
 - **Small.** 40 messages, 24 passages, 26 attribute pairs. One changed answer
   moves a percentage by one to eight points.
-- **One machine.** Times are from one laptop with a warm file cache.
+- **One machine.** Times are from a single machine (Apple M3 Pro) with a warm file cache; expect different numbers on other hardware.

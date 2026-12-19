@@ -11,8 +11,7 @@ From the repository folder:
 cargo install --path crates/keptdb-cli
 ```
 
-This builds the `keptdb` command. A first build took 17 seconds on an Apple
-Silicon laptop. Everything lives in one file, here `demo.db`; delete it to
+This builds the `keptdb` command; a first build takes under a minute. Everything lives in one file, here `demo.db`; delete it to
 start over.
 
 ## 2. Store a fact
