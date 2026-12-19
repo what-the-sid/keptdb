@@ -1,16 +1,16 @@
 # Tutorial: an assistant that remembers you
 
-A chat assistant forgets everything when the conversation ends. Here is the memory behind one that does not, in Python. Every output below comes from running [bindings/python/examples/assistant_memory.py](../bindings/python/examples/assistant_memory.py).
+A chat assistant forgets everything when the conversation ends. Here is the memory behind one that does not, in Python. Apart from step 8, every output below comes from running [bindings/python/examples/assistant_memory.py](../bindings/python/examples/assistant_memory.py).
 
 **1. Open a memory file.** One file holds everything.
 
 ```python
 from keptdb import Memory
 
-memory = Memory("assistant.db", model="minishlab/potion-base-8M")
+memory = Memory("assistant.db")
 ```
 
-The model is optional: 30 MB, downloaded once, and it lets search match meaning as well as words.
+Nothing is downloaded and no model is involved. Steps 2 to 6 and step 8 run exactly like this. Step 7 shows the one optional add-on.
 
 **2. Save what the user tells you.** In January, Maya mentions her diet, her city and an allergy.
 
@@ -85,9 +85,24 @@ memory.find("how long should a recipe take", limit=1)
 # ['Maya cooks for four people on Sundays and likes meals that take under 40 minutes.']
 ```
 
-The question shares no keyword with the note it found. Saving under the same name again stores a new version and keeps the old one.
+The question shares no keyword with the note it found. That is the optional embedding model at work: open the file with `Memory("assistant.db", model="minishlab/potion-base-8M")` (30 MB, downloaded once). Without it, `find` matches the words in the note, so "meals under 40 minutes" finds the same passage. Saving under the same name again stores a new version and keeps the old one.
 
-**8. Build the prompt.** When Maya asks "Suggest a dinner for Sunday", the assistant sends the model this, and nothing stale:
+**8. Ask in plain words.** You do not have to know the attribute's name. `ask` reads the question, and an answer can be asked a follow-up.
+
+```python
+answer = memory.ask("Is maya vegan now?")
+# Yes. maya's diet is vegan, since 2026-03-02 (chat, 2 Mar). On hold, not believed: keto (guessed from a recipe she opened).
+
+answer.ask("and in February?")
+# maya's diet was vegetarian, from 2026-01-10 to 2026-03-02 (chat, 10 Jan).
+
+answer.suggest()          # ["What is maya's allergy?", "What is maya's city?"]
+memory.suggest("maya c")  # ["What is maya's city?"]   for a search box, as someone types
+```
+
+*Why it matters:* a person, or the model, can question the memory directly, and `suggest` only offers questions that have an answer. No model is used for any of this.
+
+**9. Build the prompt.** When Maya asks "Suggest a dinner for Sunday", the assistant sends the model this, and nothing stale:
 
 ```text
 Diet: vegan

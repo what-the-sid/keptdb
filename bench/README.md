@@ -13,7 +13,7 @@ Results go to `bench/results/<date>/`. `machine.txt` records the machine.
 
 | File | What it measures | Test |
 |---|---|---|
-| `tests.txt` | The 92 correctness tests | `cargo test --workspace` |
+| `tests.txt` | The 128 correctness tests | `cargo test --workspace` |
 | `write-speed.txt` | Writes per second, full flush and fast | `keptdb <file> bench 2000` |
 | `scan-speed.txt` | Query time over 1,000,000 vectors | `keptdb-search/tests/engine.rs` |
 | `retrieval.txt` | Right passage first, by search method | `keptdb-search/tests/quality.rs` |
@@ -38,6 +38,20 @@ Results go to `bench/results/<date>/`. `machine.txt` records the machine.
 | Current value correct through the store | 83.1% (49 of 59) |
 | Current value by keyword search over the messages (baseline) | 59.3% (35 of 59) |
 | Time per message | 1.9 s |
+
+## Plain questions, and facts read from files
+
+These two are ordinary tests and need no model. Run them with `--nocapture` to see the counts.
+
+| Measure | Result | Test |
+|---|---|---|
+| `ask`, 61 questions: right / wrong / declined, with the embedding model | 53 / 0 / 8 | `keptdb-search/tests/ask.rs` (opt-in, needs the model) |
+| Reworded questions answered with no model, before and after `teach` | 4 of 14, then 14 of 14 | `keptdb-search/tests/ask.rs` |
+| Plain facts over 12 project changes, 36 readings: right / wrong unnoticed | 12 / 24 | `keptdb-core/tests/probes.rs` |
+| Facts read from files, same changes: right / warned / wrong unnoticed | 30 / 6 / 0 | same |
+| Probe runs: parsed / reused from an earlier reading / skipped | 8 / 5 / 20 | same |
+
+The 12 changes are edits, a reformat, a branch switch and back, a rename and two deleted files. The taught wordings were chosen knowing the questions, and the project is one we wrote, so both show that the mechanism works, not how it does on other people's data.
 
 ## Agent sessions
 

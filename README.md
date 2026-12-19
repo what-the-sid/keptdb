@@ -5,7 +5,7 @@
 ```python
 from keptdb import Memory
 
-memory = Memory("memory.db", model="minishlab/potion-base-8M")   # one file, no server
+memory = Memory("memory.db")   # one file. No server, no model, no API key
 
 # What your assistant learns about Maya, in the order it arrives:
 memory.set("Maya", "diet", "vegetarian",  since="2026-01-10", source="Maya, in chat")
@@ -22,14 +22,14 @@ memory.ask("Is Maya vegan now?")
 # Yes. Maya's diet is vegan, since 2026-03-02 (Maya, in chat).
 # On hold, not believed: keto (she opened a keto recipe).
 
-memory.ask("What did Maya eat in February?")
+memory.ask("What was Maya's diet in February?")
 # Maya's diet was pescatarian, from 2026-02-01 to 2026-03-02 (Maya, in chat).
 
 memory.ask("Where does Maya work?")
 # Not recorded as a fact about Maya. Known about Maya: diet.
 ```
 
-No query language, and no language model behind `ask`: answers come back in a fraction of a millisecond, from one file inside your app, offline.
+No query language and no model of any kind: everything above runs with nothing downloaded. Answers come back in a fraction of a millisecond, from one file inside your app, offline.
 
 Look at what it had to get right. The last thing written was a guess ("keto"), and it did not win. The February detail arrived in April, and it was filed in February. Nobody mentioned where Maya works, and it said so instead of inventing an answer.
 
@@ -72,7 +72,7 @@ answer.values    # ['vegan']
 answer.status    # 'conflicting'   because a guess is on hold against it
 ```
 
-It understands "now", "in February", "on 2026-02-15", "last year", yes-or-no questions, and rewordings such as "eat" for diet. If it cannot tell what you mean, it says what it does know instead of guessing. It answers direct questions about one thing; it does not reason across several facts.
+It understands "now", "in February", "on 2026-02-15", "last year" and yes-or-no questions. It finds what is being asked from the attribute's name, a stored value, or a wording you taught it. If it cannot tell what you mean, it says what it does know instead of guessing. It answers direct questions about one thing; it does not reason across several facts.
 
 **Follow-up questions** keep the context. Ask the answer, not the memory, and it remembers who and what you were talking about:
 
@@ -148,7 +148,25 @@ memory.find("how long should a recipe take")
 # ['Maya cooks for four on Sundays and likes meals under 40 minutes.']
 ```
 
-The model in `Memory(..., model=...)` is optional: 30 MB, downloaded once. It is what lets `ask` and `find` understand different wording; without it they match words.
+## Do I need a model?
+
+No. KeptDB never needs a language model, and everything on this page so far runs with nothing downloaded.
+
+There is one optional add-on: a small embedding model (30 MB, downloaded once, runs on the CPU). It does one thing, which is matching by meaning when the words differ.
+
+| | Without a model | With `model="minishlab/potion-base-8M"` |
+|---|---|---|
+| Saving facts, history, trust, disputes, undo | Yes | Same |
+| `ask` when the question uses the attribute's name or a stored value ("Is Maya vegan now?") | Yes | Same |
+| `ask` with a different wording ("What does Maya eat?" for `diet`) | After `teach("eat", "diet")` | Yes, untaught |
+| `find` in notes | By the words in the note | Also by meaning |
+| `suggest`, facts read from files, notes linked to files, hooks | Yes | Same |
+
+Start without it. Add it when people ask in words you cannot predict:
+
+```python
+memory = Memory("memory.db", model="minishlab/potion-base-8M")
+```
 
 The **[tutorial](docs/TUTORIAL.md)** builds a complete assistant from these calls in eight steps.
 
@@ -166,12 +184,14 @@ The **[tutorial](docs/TUTORIAL.md)** builds a complete assistant from these call
 KeptDB includes a server that speaks the Model Context Protocol, so an agent can use it directly.
 
 ```bash
-cargo install --git https://github.com/what-the-sid/keptdb keptdb-mcp --features model2vec
+cargo install --git https://github.com/what-the-sid/keptdb keptdb-mcp
 ```
 
 ```bash
-claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db --model minishlab/potion-base-8M
+claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db
 ```
+
+That is the whole setup, with no model. To also find notes by meaning, install with `--features model2vec` and add `--model minishlab/potion-base-8M` to the second command.
 
 Now tell the agent "we use SQLite, the API is on port 8787". Next week, in a new session, it looks that up instead of asking you again.
 
@@ -191,7 +211,7 @@ We replayed a four-session project through the server to see what an agent gets 
 |---|---|
 | Settings remembered in a new session | 6 of 6 |
 | Settings that changed: current value returned | 2 of 2, old value still in the history |
-| Right note found first | 9 of 12 questions |
+| Right note found first | 9 of 12 questions with the optional model, 5 of 12 without |
 | Text sent back per question | about 120 tokens, against about 850 for loading every note |
 
 Setup for other clients, the instructions to give your agent, and how this was measured: **[agent guide](docs/AGENTS.md)**.
@@ -233,6 +253,8 @@ Measured on an Apple M3 Pro. Run `sh bench/run.sh` to reproduce them.
 | Time per question | 0.1 ms |
 
 The 8 it declined were rewordings too far from the stored names, such as "who is Arjun's boss?" for an attribute called `manager`. Teaching those wordings once (`memory.teach("boss", "manager")`) brought the reworded questions from 4 of 14 to 14 of 14 with no model at all. The matching thresholds were tuned on this same set, so treat it as a demonstration, not a benchmark.
+
+The `ask` and file rows above use no model. The two rows below that compare with keyword search do use the optional ones.
 
 | Question | Keyword search | KeptDB |
 |---|---|---|

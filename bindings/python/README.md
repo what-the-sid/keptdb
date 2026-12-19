@@ -19,6 +19,8 @@ memory.get("maya", "employer")                # None
 memory.history("maya", "city")                # both values, with dates
 ```
 
+No model is needed for any call in this table.
+
 | Method | What it does |
 |---|---|
 | `set(subject, attribute, value)` | Save something that has one value at a time; a new value replaces the old one |
@@ -41,7 +43,8 @@ memory.history("maya", "city")                # both values, with dates
 `document`, `tool`, `web`, `agent`). A less trusted source cannot replace a
 more trusted one: its value is held, and `fact(...)` reports `conflicting`.
 
-Search matches keywords, or meaning when a model is given:
+Search matches the words in a note. An optional embedding model adds matching
+by meaning, for `find` and for untaught wordings in `ask`:
 
 ```python
 memory = Memory("memory.db", model="minishlab/potion-base-8M")   # 30 MB, downloaded once

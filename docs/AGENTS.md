@@ -5,14 +5,16 @@ A coding agent starts every session knowing nothing about the last one. The usua
 **1. Install and connect it.**
 
 ```bash
-cargo install --git https://github.com/what-the-sid/keptdb keptdb-mcp --features model2vec
+cargo install --git https://github.com/what-the-sid/keptdb keptdb-mcp
 ```
 
 Claude Code:
 
 ```bash
-claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db --model minishlab/potion-base-8M
+claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db
 ```
+
+No model is needed. Facts, history, `ask`, the hooks and the file checks all work this way, and notes are found by their words. To also find notes by meaning, install with `--features model2vec` and add `--model minishlab/potion-base-8M` (30 MB, downloaded once).
 
 Antigravity, Cursor, Claude Desktop and other MCP clients, in the client's MCP configuration:
 
@@ -21,13 +23,13 @@ Antigravity, Cursor, Claude Desktop and other MCP clients, in the client's MCP c
   "mcpServers": {
     "keptdb": {
       "command": "keptdb-mcp",
-      "args": ["/path/to/project/.keptdb/memory.db", "--model", "minishlab/potion-base-8M"]
+      "args": ["/path/to/project/.keptdb/memory.db"]
     }
   }
 }
 ```
 
-`--model` turns on search by meaning with a 30 MB model, downloaded once; without it search is by keyword. Add `--extract` (build with `--features model2vec,gliner`) to have stored notes read into facts in the background.
+Add `--extract` (build with `--features model2vec,gliner`) to have stored notes read into facts in the background.
 
 **2. Tell the agent to use it.** Put this in `CLAUDE.md`, `AGENTS.md` or your client's rules file:
 
@@ -71,8 +73,10 @@ Silence is the usual result, on purpose: text that does not help makes a model w
 For Claude Code, print the settings and put them in `.claude/settings.json`:
 
 ```bash
-keptdb .keptdb/memory.db hooks --model minishlab/potion-base-8M
+keptdb .keptdb/memory.db hooks
 ```
+
+Add `--model minishlab/potion-base-8M` if you use the optional model, so `recall` can also bring back notes.
 
 Both commands print nothing and succeed when the memory file does not exist or anything goes wrong, so they cannot block a session. On the sample project above, `recall` with the model took 36 ms a message and `brief` 3 ms. Other clients with command hooks can run the same two commands; `recall` takes the message as words, as plain text on standard input, or as JSON with a `prompt` field.
 
@@ -122,7 +126,7 @@ Added:  Note notes/decisions: The CSV export in `src/export.ts:1` times out abov
 - The note is marked, never hidden: a changed file does not prove a note wrong, and most edits leave it true.
 - Only the file's content is compared, so any edit to a linked file marks the note, including one that has nothing to do with it. Paths must be inside the project folder, which is the folder the command runs in, or `--root`.
 
-Facts (`set`, `store` with a subject) are not linked to files yet; only notes are.
+This marking is for notes. A fact can go further and be read from its file, as described under "Facts that follow the code" above.
 
 **3. Work as usual.** A project then goes like this:
 
@@ -133,7 +137,7 @@ Facts (`set`, `store` with a subject) are not linked to files yet; only notes ar
 | Thursday | "Move the API to 9090." | `store` the new port | `fact` returns `9090`; `timeline` still shows `8787` before it |
 | Any day | "Which CI do we use?" | `fact` → `not_recorded` | It says it has no record instead of guessing |
 
-`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute. When `ask` answers `unclear` and the agent knows which attribute was meant, it can call `ask` again with `means` set to that attribute: the wording is remembered, and works from then on.
+`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute. Each `ask` reply also lists up to three other questions the store can answer about the same subject, under `also_ask`. When `ask` answers `unclear` and the agent knows which attribute was meant, it can call `ask` again with `means` set to that attribute: the wording is remembered, and works from then on.
 
 **What it gets you, measured.** [bench/mcp_session.py](../bench/mcp_session.py) replays a project like the one above through the real server: 30 project notes and 6 settings, over four sessions, each a fresh server process, so nothing carries over but the memory file.
 

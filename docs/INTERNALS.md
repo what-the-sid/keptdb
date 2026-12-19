@@ -12,6 +12,11 @@ How the parts fit together, for contributors and the curious. To use KeptDB, sta
 | `crates/keptdb-core/tests/properties.rs` | 5 property tests over random write sequences |
 | `crates/keptdb-core/tests/content.rs` | 12 tests for versioned content |
 | `crates/keptdb-core/tests/corrections.rs` | 14 tests for aliases, undo, conflict resolution and durability |
+| `crates/keptdb-core/src/links.rs` | Notes linked to the files they name, by content hash; 4 tests in `tests/links.rs` |
+| `crates/keptdb-core/src/probes.rs` | Facts read from files: patterns, re-checks, the reading cache; 6 tests in `tests/probes.rs` |
+| `crates/keptdb-search/src/ask.rs` | Plain questions answered from facts, taught wordings, follow-ups |
+| `crates/keptdb-search/src/suggest.rs` | Questions the store can answer |
+| `crates/keptdb-search/src/brief.rs` | The session brief and per-message recall used by hooks |
 | `crates/keptdb-cli` | The `keptdb` command-line tool |
 | `crates/keptdb-cli/tests/kill.rs` | Kill test: 40 kills of a writing process, then recovery checks |
 
@@ -37,7 +42,7 @@ files: one bit per dimension for scanning, one byte per dimension for
 re-ranking the best candidates, and the passage ids. There is no graph index.
 The files are derived data: delete them and they are rebuilt on the next open.
 
-**Embedders.** The default needs no download: it hashes words and character
+**Embedders.** An embedder is optional; facts, `ask` and keyword search do not use one. The default needs no download: it hashes words and character
 trigrams, so it catches typos and word forms but not paraphrase. Build with
 `--features model2vec` to use a Model2Vec static embedding model, which is
 downloaded from Hugging Face on first use (30 MB for `minishlab/potion-base-8M`).
@@ -51,8 +56,9 @@ target/release/keptdb-mcp memory.db --model minishlab/potion-base-8M
 
 It reads one JSON-RPC message per line on standard input and writes replies on
 standard output. To register it with an MCP client, give the client that
-command. The tools are `store`, `search`, `grep`, `read`, `fact`, `timeline`,
-`resolve`, `undo` and `forget`.
+command. The tools are `store`, `search`, `grep`, `read`, `fact`, `ask`,
+`timeline`, `resolve`, `undo` and `forget`. Neither the server nor any tool
+needs a model; `--model` only adds search by meaning.
 
 **Measured (Apple M3 Pro, release build; reproduce with `sh bench/run.sh`):**
 
@@ -70,6 +76,34 @@ paraphrase it. With `potion-base-8M`, adaptive search put the right passage
 first for 12 of 12 same-word questions (running the embedder for 3 of them) and
 8 of 12 paraphrases (10 of 12 in the top three). Keyword search alone scored 9
 of 12 and 0 of 12. This is a small internal test set: a sanity check, not a public benchmark.
+
+## Plain questions
+
+`ask` uses no language model. It fills three slots from the question: who, what and when.
+
+1. **Who.** The longest stored subject or alias named in the question. In a follow-up, the subject of the answer before.
+2. **What.** The attribute, tried in this order: its name is in the question; a stored value is ("vegan"); a taught wording is (`teach`); a word of its description is; the embedding model matches it, if one is loaded (similarity at least 0.30, and 0.05 clear of the runner-up); the attribute of the answer before, when the question names nothing.
+3. **When.** "now", a month, a date, "last year"; otherwise now.
+
+The fact is then read with the ordinary rules, so trust and disputes apply. If no attribute fits, it says what is known about the subject instead of guessing. Taught wordings live in the `wordings` table and are not part of the log.
+
+`suggest` works backwards: it writes a question for each current fact, runs it through `ask`, and keeps it only if `ask` answers from that same fact.
+
+## Memory and files
+
+**Notes.** Paths written in a note, or named when it is stored, are linked to it with a BLAKE3 hash of each file. On every read the hashes are compared, and a passage that names a changed or deleted file is returned with a warning. A note is never hidden.
+
+**Facts.** A fact can carry a probe: a file and a pattern whose first group is the value. Given only a file, the pattern is built from the line the current value is on: a word boundary, the words before the value, then a group shaped like the value. The value must appear exactly once, or the request is refused.
+
+Before any read, probes whose file changed are run again:
+
+- A different value is written as a new fact from that moment, with the trust of the fact the probe was attached to, so it replaces the old value under rule 1 instead of being held.
+- The same value writes nothing.
+- No match, or no file, leaves the fact as it is and marks the probe; reads then carry `could_not_check`.
+
+What a pattern read is cached in `probe_seen` by path, pattern and content hash. An unchanged file costs one hash and no parsing; a version seen before, such as the other branch, costs one lookup.
+
+**Hooks.** `brief` prints current facts, disputes, unchecked probes and note names within a character budget. `recall` takes one message, answers it with `ask` and, when a model is loaded, the closest note above a threshold; it prints nothing unless confident. Both exit silently on any error.
 
 ## Reading text for facts
 
@@ -129,7 +163,7 @@ This is an internal test set, not a public benchmark. The check is
 
 ## Build and test
 
-`cargo test --workspace` runs 92 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
+`cargo test --workspace` runs 128 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
 
 ```bash
 cargo test

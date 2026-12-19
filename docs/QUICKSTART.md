@@ -122,9 +122,8 @@ Not recorded as a fact about Maya. Known about Maya: diet.
 ```
 
 It matches the attribute's name, a stored value, or a word from the
-attribute's description. To have it understand other wordings too, install
-with `--features model2vec` and add `--model minishlab/potion-base-8M`.
-`--at 2026-06-01` sets the date taken as today.
+attribute's description. No model is involved. `--at 2026-06-01` sets the
+date taken as today.
 
 When it does not understand a wording, teach it once:
 
@@ -137,13 +136,62 @@ Maya's diet is vegan, since 2026-03-02 (Maya, in chat). On hold, not believed: k
 ```
 
 `keptdb memory.db wordings` lists what was taught, and `unteach` removes one.
+An optional 30 MB model makes `ask` understand untaught wordings too: install
+with `--features model2vec` and add `--model minishlab/potion-base-8M`.
+
+## 9. See what can be asked
+
+`suggest` lists questions the store can answer. Give it what someone has
+typed so far and it narrows them.
+
+```console
+$ keptdb demo.db suggest
+What is Asha's lives in?
+
+$ keptdb memory.db suggest maya d
+What is Maya's diet?
+```
+
+Each question is checked with `ask` before it is listed, so none comes back
+"not recorded". The wording follows the attribute's name, so a name like
+`city` reads better than `lives_in`.
+
+## 10. Keep a fact in step with a file
+
+Some facts are copies of what a file says. Point the fact at the file, and it
+is read from there before every answer.
+
+```console
+$ cat src/config.ts
+export const PORT = 8080;
+
+$ keptdb demo.db attr api_port one "the port the API listens on"
+$ keptdb demo.db put orion api_port 8080
+$ keptdb demo.db probe orion api_port src/config.ts
+orion api_port is now read from src/config.ts with the pattern: \bexport\s*const\s*PORT\s*=\s*(-?\d+(?:\.\d+)?)
+```
+
+Edit the file to say `9090`, then ask:
+
+```console
+$ keptdb demo.db fact orion api_port
+orion api_port: src/config.ts now says 9090 (was 8080)
+status: found
+#5 orion / api_port = 9090  [valid 2026-12-19 onward; trust user]
+```
+
+The old value stays in `history`. If the line is renamed or the file deleted,
+the last value is kept and a warning says it could not be checked.
+`keptdb demo.db probes` lists these facts and `unprobe` stops reading one.
 
 ## Next
 
 - **Documents with versions:** `keptdb demo.db store notes notes.txt`, edit
   the file, store it again, then `keptdb demo.db diff notes 1 2`.
+- **Notes about code:** `store notes/x notes.txt` links a note to the files
+  it names; `stale` lists notes whose files changed since.
 - **Agents:** `keptdb-mcp` serves the same store to an agent over the Model
-  Context Protocol, with search by meaning and automatic reading of documents
-  into facts. See the README.
+  Context Protocol, and `brief`, `recall` and `hooks` deliver memory to a
+  session without being asked. See the [agent guide](AGENTS.md).
 - **The file itself:** [FORMAT.md](FORMAT.md) describes every table.
 - `keptdb` with no arguments lists every command.
