@@ -30,8 +30,13 @@ __all__ = ["Answer", "Memory", "__version__"]
 class Answer(str):
     """The answer to `Memory.ask`: text, with the details as attributes."""
 
-    def __new__(cls, reply):
+    def __new__(cls, reply, memory=None, before=None):
         answer = super().__new__(cls, reply["answer"])
+        answer._memory = memory
+        # What a follow-up question is about: this answer's subject and
+        # attribute, or the ones before it when this answer found none.
+        answer._about = {"subject": reply["subject"] or (before or {}).get("subject"),
+                         "attribute": reply["attribute"] or (before or {}).get("attribute")}
         answer.status = reply["status"]
         answer.yes = reply["yes"]
         answer.values = reply["values"]
@@ -42,6 +47,18 @@ class Answer(str):
         answer.held = reply["held"]
         answer.passages = reply["passages"]
         return answer
+
+    def ask(self, question, *, now=None):
+        """A follow-up question, keeping the context of this answer.
+
+            answer = memory.ask("What is Maya's diet?")
+            answer.ask("and in February?")          # still Maya, still diet
+            answer.ask("what about her allergies?") # still Maya
+
+        A follow-up that names another subject or another thing moves on to
+        it, and later follow-ups continue from there.
+        """
+        return self._memory.ask(question, now=now, after=self)
 
 
 class Memory:
@@ -141,7 +158,7 @@ class Memory:
         return [{"value": f["value"], "since": f["valid_from"], "until": f["valid_to"],
                  "source": f["source"], "trust": f["trust"]} for f in facts if not f["held"]]
 
-    def ask(self, question, *, now=None):
+    def ask(self, question, *, now=None, means=None, after=None):
         """Answer a question in plain words from what is stored.
 
             memory.ask("is maya vegan now?")
@@ -155,8 +172,36 @@ class Memory:
         subject and one thing about it, with an optional date ("in February",
         "on 2026-02-15", "last year"). When it cannot tell what is asked it
         says so instead of guessing. now: a date to treat as today.
+
+        means: the attribute this question is about. It teaches the wording,
+        as `teach` does, and then answers.
+
+        after: an earlier answer, to ask a follow-up in its context. The
+        usual way to write that is `answer.ask("and in February?")`.
         """
-        return Answer(self._call("ask", question=question, now=now))
+        before = getattr(after, "_about", None)
+        if before is not None and not before.get("subject"):
+            before = None
+        return Answer(self._call("ask", question=question, now=now, means=means, after=before), self, before)
+
+    def teach(self, wording, attribute, *, source=None):
+        """Teach `ask` a wording: memory.teach("boss", "manager").
+
+        After this, "Who is Arjun's boss?" is answered from the attribute
+        `manager`, for every subject. `wording` can be a few words or a whole
+        question; the subject, the date and small words are dropped. Returns
+        the phrase that was learned. It is an ordinary record: `wordings()`
+        lists them and `unteach` removes one.
+        """
+        return self._call("teach", wording=wording, attribute=attribute, source=source)["learned"]
+
+    def unteach(self, wording):
+        """Forget a taught wording. Returns whether it was known."""
+        return self._call("unteach", wording=wording)["forgotten"]
+
+    def wordings(self):
+        """Every taught wording, as {wording: attribute}."""
+        return {w["wording"]: w["attribute"] for w in self._call("wordings")}
 
     def why(self, subject, attribute):
         """In plain words: what is believed, since when, on whose word, and

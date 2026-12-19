@@ -53,7 +53,7 @@ This project has a memory through the `keptdb` tools.
 | Thursday | "Move the API to 9090." | `store` the new port | `fact` returns `9090`; `timeline` still shows `8787` before it |
 | Any day | "Which CI do we use?" | `fact` → `not_recorded` | It says it has no record instead of guessing |
 
-`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute.
+`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute. When `ask` answers `unclear` and the agent knows which attribute was meant, it can call `ask` again with `means` set to that attribute: the wording is remembered, and works from then on.
 
 **What it gets you, measured.** [bench/mcp_session.py](../bench/mcp_session.py) replays a project like the one above through the real server: 30 project notes and 6 settings, over four sessions, each a fresh server process, so nothing carries over but the memory file.
 

@@ -206,6 +206,13 @@ CREATE TABLE IF NOT EXISTS attributes (
     cardinality TEXT NOT NULL CHECK (cardinality IN ('one', 'many')),
     definition TEXT NOT NULL DEFAULT ''
 );
+-- Words people use for an attribute, learned from use: 'boss' for 'manager'.
+CREATE TABLE IF NOT EXISTS wordings (
+    phrase TEXT PRIMARY KEY,
+    attribute TEXT NOT NULL REFERENCES attributes(name),
+    source TEXT NOT NULL DEFAULT '',
+    learned_at INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS ops (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL CHECK (kind IN ('put', 'retract', 'content', 'alias', 'undo', 'resolve', 'forget')),
@@ -353,6 +360,37 @@ impl Store {
             Ok((r.get(0)?, if card == "one" { Cardinality::One } else { Cardinality::Many }, r.get(2)?))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Remember that people say `phrase` when they mean `attribute`: "boss"
+    /// for `manager`. A phrase means one attribute; teaching it again moves
+    /// it. Returns the attribute it meant before, if any.
+    pub fn learn_wording(&self, phrase: &str, attribute: &str, source: &str, at: i64) -> Result<Option<String>> {
+        let phrase = norm(phrase);
+        if phrase.is_empty() {
+            return Err(Error::Invalid("a wording needs at least one word".into()));
+        }
+        if self.cardinality(attribute)?.is_none() {
+            return Err(Error::Invalid(format!("'{attribute}' is not an attribute in the catalogue")));
+        }
+        let before: Option<String> = self.conn.query_row("SELECT attribute FROM wordings WHERE phrase = ?1", params![phrase], |r| r.get(0)).optional()?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO wordings (phrase, attribute, source, learned_at) VALUES (?1, ?2, ?3, ?4)",
+            params![phrase, attribute, source, at],
+        )?;
+        Ok(before.filter(|b| b != attribute))
+    }
+
+    /// Every learned wording: phrase, attribute, source.
+    pub fn wordings(&self) -> Result<Vec<(String, String, String)>> {
+        let mut stmt = self.conn.prepare("SELECT phrase, attribute, source FROM wordings ORDER BY attribute, phrase")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Forget a learned wording. Returns whether it was known.
+    pub fn forget_wording(&self, phrase: &str) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM wordings WHERE phrase = ?1", params![norm(phrase)])? > 0)
     }
 
     pub fn cardinality(&self, attribute: &str) -> Result<Option<Cardinality>> {

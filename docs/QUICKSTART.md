@@ -126,6 +126,18 @@ attribute's description. To have it understand other wordings too, install
 with `--features model2vec` and add `--model minishlab/potion-base-8M`.
 `--at 2026-06-01` sets the date taken as today.
 
+When it does not understand a wording, teach it once:
+
+```console
+$ keptdb memory.db teach diet eat
+learned: 'eat' means diet
+
+$ keptdb memory.db ask "What does Maya eat?"
+Maya's diet is vegan, since 2026-03-02 (Maya, in chat). On hold, not believed: keto (a guess).
+```
+
+`keptdb memory.db wordings` lists what was taught, and `unteach` removes one.
+
 ## Next
 
 - **Documents with versions:** `keptdb demo.db store notes notes.txt`, edit

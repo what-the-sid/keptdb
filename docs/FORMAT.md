@@ -66,6 +66,8 @@ facts are derived.
 
 ```sql
 CREATE TABLE attributes (name TEXT PRIMARY KEY, cardinality TEXT NOT NULL, definition TEXT NOT NULL DEFAULT '');
+-- Words taught for an attribute ('boss' for manager), used by ask. Not derived from the log.
+CREATE TABLE wordings (phrase TEXT PRIMARY KEY, attribute TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', learned_at INTEGER NOT NULL DEFAULT 0);
 ```
 
 `cardinality` is `one` (a new value ends the old one) or `many` (values

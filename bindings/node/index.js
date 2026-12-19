@@ -95,8 +95,30 @@ class Memory {
    * { answer, status, yes, values, subject, attribute, via, facts, held, passages }.
    * No language model is used; when it cannot tell what is asked it says so.
    */
-  ask(question, { now } = {}) {
-    return this.call('ask', { question, now })
+  ask(question, { now, means, after } = {}) {
+    const before = after && after.about && after.about.subject ? after.about : undefined
+    const reply = this.call('ask', { question, now, means, after: before })
+    // What a follow-up is about: this answer's subject and attribute, or the ones before.
+    const about = { subject: reply.subject ?? before?.subject ?? null, attribute: reply.attribute ?? before?.attribute ?? null }
+    Object.defineProperty(reply, 'about', { value: about, enumerable: false })
+    // answer.ask('and in February?') keeps the context of this answer.
+    Object.defineProperty(reply, 'ask', { value: (next, options = {}) => this.ask(next, { ...options, after: reply }), enumerable: false })
+    return reply
+  }
+
+  /** Teach ask a wording: teach('boss', 'manager'). Takes a few words or a whole question; returns the phrase learned. */
+  teach(wording, attribute, { source } = {}) {
+    return this.call('teach', { wording, attribute, source }).learned
+  }
+
+  /** Forget a taught wording. Returns whether it was known. */
+  unteach(wording) {
+    return this.call('unteach', { wording }).forgotten
+  }
+
+  /** Every taught wording, as { wording: attribute }. */
+  wordings() {
+    return Object.fromEntries(this.call('wordings').map(w => [w.wording, w.attribute]))
   }
 
   /** In plain words: what is believed, since when, on whose word, and which claims were not believed. */

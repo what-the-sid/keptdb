@@ -24,7 +24,10 @@ export class Memory {
   remove(subject: string, attribute: string, value: string | number, options?: { since?: When }): boolean
   get(subject: string, attribute: string, options?: { at?: When }): string | string[] | null
   history(subject: string, attribute: string): { value: string; since: When; until: When | null; source: string; trust: Trust }[]
-  ask(question: string, options?: { now?: When }): { answer: string; status: string; yes: boolean | null; values: string[]; subject: string | null; attribute: string | null; via: string; facts: Reply[]; held: Reply[]; passages: string[] }
+  teach(wording: string, attribute: string, options?: { source?: string }): string
+  unteach(wording: string): boolean
+  wordings(): Record<string, string>
+  ask(question: string, options?: { now?: When; means?: string; after?: unknown }): { ask(question: string, options?: { now?: When }): any; answer: string; status: string; yes: boolean | null; values: string[]; subject: string | null; attribute: string | null; via: string; facts: Reply[]; held: Reply[]; passages: string[] }
   why(subject: string, attribute: string): string
   save(name: string, text: string, options?: { source?: string; trust?: Trust }): number
   find(query: string, options?: { limit?: number }): string[]

@@ -19,6 +19,9 @@ const USAGE: &str = "usage: keptdb <file> <command>
   log                                         every write, with its number
   undo <write-number>                         take back a put or a retraction
   ask <question...> [--model NAME] [--at N|YYYY-MM-DD]     a question in plain words; --at sets the date taken as today
+  teach <attribute> <words...>                teach ask a wording: teach manager boss
+  wordings                                    every taught wording
+  unteach <words...>
   search <words...>
   check                                       verify the file, the log and stored content
 
@@ -122,6 +125,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             let asked = engine.ask(&question.join(" "), at.unwrap_or_else(now)).map_err(|e| e.to_string())?;
             println!("{}", asked.answer);
+        }
+        ("teach", [attribute, wording @ ..]) if !wording.is_empty() => {
+            let engine = keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?;
+            let phrase = engine.teach(&wording.join(" "), attribute, &source, now()).map_err(|e| e.to_string())?;
+            println!("learned: '{phrase}' means {attribute}");
+        }
+        ("wordings", []) => store.wordings()?.iter().for_each(|(phrase, attribute, _)| println!("'{phrase}' means {attribute}")),
+        ("unteach", wording) if !wording.is_empty() => {
+            println!("{}", if store.forget_wording(&wording.join(" "))? { "forgotten" } else { "not a taught wording" });
         }
         ("fact", [subject, attribute]) => {
             let a = match at {

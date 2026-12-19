@@ -75,6 +75,12 @@ def check_short_calls(folder):
     assert memory.ask("What was maya's city in August 2024?").values == ["Kochi"]
     assert memory.ask("What is maya's employer?").status in ("unclear", "not_recorded")
     assert memory.ask("Does maya have a peanuts allergy?").yes is True
+    first = memory.ask("What is maya's city?")
+    then = first.ask("and in August 2024?")
+    assert (then.values, then.via) == (["Kochi"], "context")
+    assert then.ask("what about her allergies?").values == ["peanuts"]
+    assert memory.teach("Where does maya stay?", "city") == "stay" and memory.ask("Where does maya stay?").via == "taught"
+    assert memory.wordings() == {"stay": "city"} and memory.unteach("stay") and memory.wordings() == {}
     assert memory.ask("What was maya's city last year?", now="2025-03-01").values == ["Kochi"]
     # News about the past takes its place in the past.
     memory.set("maya", "city", "Goa", since="2024-09-01")

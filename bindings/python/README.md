@@ -27,6 +27,8 @@ memory.history("maya", "city")                # both values, with dates
 | `get(subject, attribute, at=None)` | The value now or on a date: a value or `None`, or a list |
 | `history(subject, attribute)` | Every value, with the dates it held |
 | `ask(question)` | A plain question answered from the facts: text, with `.yes`, `.values`, `.status` |
+| `answer.ask(question)` | A follow-up on an answer from `ask`, keeping its subject and attribute: `answer.ask("and in February?")` |
+| `teach(wording, attribute)` | Teach `ask` a wording: `teach("boss", "manager")`. `wordings()` lists them, `unteach` removes one |
 | `why(subject, attribute)` | In plain words: what is believed, on whose word, and what was not believed |
 | `save(name, text)` | Store a document, or a new version of it |
 | `find(query, limit=5)` | The passages that best match, as text |

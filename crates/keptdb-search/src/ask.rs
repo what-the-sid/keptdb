@@ -6,8 +6,8 @@
 //! 1. **who**: a stored subject, or one of its other names, found in the question;
 //! 2. **when**: "now", a date, a month or a year found in the question;
 //! 3. **what**: the attribute, found by its name ("diet"), by a stored value
-//!    ("vegan" is a diet), by a word of its description, or by meaning with
-//!    the embedding model.
+//!    ("vegan" is a diet), by a wording it was taught ("boss" for manager),
+//!    by a word of its description, or by meaning with the embedding model.
 //!
 //! When no fact fits, the question is passed to passage search. When nothing
 //! fits at all, the answer is "not recorded". This handles a direct question
@@ -51,10 +51,14 @@ pub enum Via {
     Name,
     /// A stored value is in the question.
     Value,
+    /// A wording that was taught is in the question.
+    Taught,
     /// A word of the attribute's description is in the question.
     Description,
     /// The embedding model matched the question to the attribute.
     Meaning,
+    /// The question named nothing to ask; the attribute of the question before was used.
+    Context,
     /// No fact fitted; passages were searched.
     Search,
     Nothing,
@@ -92,7 +96,8 @@ const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "jun
 const NOW_WORDS: [&str; 7] = ["now", "currently", "today", "current", "presently", "nowadays", "still"];
 const YES_NO: [&str; 13] = ["is", "are", "was", "were", "does", "do", "did", "has", "have", "had", "can", "isn't", "will"];
 /// Words that say nothing about which attribute is meant.
-const FILLER: [&str; 54] = [
+const FILLER: &[&str] = &[
+    "she", "he", "they", "them", "him", "then", "also", "so", "ok",
     "can", "i", "should", "would", "could", "my", "we", "you", "many", "much",
     "what", "which", "who", "whom", "where", "when", "how", "is", "are", "was", "were", "does", "do", "did", "has", "have", "had", "the", "a",
     "an", "of", "in", "on", "at", "to", "for", "their", "his", "her", "its", "be", "been", "tell", "me", "about", "please", "and", "or", "it",
@@ -270,49 +275,27 @@ impl Engine {
     /// current time in milliseconds since 1970; it decides what "now" and
     /// "in February" mean.
     pub fn ask(&self, question: &str, now: i64) -> Result<Asked> {
+        self.ask_after(question, now, None)
+    }
+
+    /// A follow-up question. `previous` is the subject, and the attribute if
+    /// there was one, of the answer before it. A question that names no
+    /// subject is about the same one ("what about her allergies?"), and a
+    /// question that names nothing to ask is about the same attribute ("and
+    /// in February?", "and Arjun?").
+    pub fn ask_after(&self, question: &str, now: i64, previous: Option<(&str, Option<&str>)>) -> Result<Asked> {
         let q = words(question);
         if q.is_empty() {
             return Ok(nothing(AskStatus::Unclear, "Ask a question about something stored.".into(), None));
         }
         let (when, when_words) = when_of(&q, now);
 
-        // ---- who ----
-        // Every stored name, by its words. The longest name found in the question wins.
-        let mut names: HashMap<Vec<String>, String> = HashMap::new();
-        let mut single: HashMap<String, BTreeSet<String>> = HashMap::new();
-        for subject in self.store.subjects()? {
-            let mut all = self.store.aliases_of(&subject)?;
-            all.push(subject.clone());
-            for name in all {
-                let tokens = words(&name);
-                for t in &tokens {
-                    single.entry(stem(t)).or_default().insert(subject.clone());
-                }
-                names.insert(tokens.iter().map(|t| stem(t)).collect(), subject.clone());
-            }
-        }
-        let stems: Vec<String> = q.iter().map(|w| stem(w)).collect();
-        let mut who: Option<(String, usize, usize)> = None; // subject, start, length
-        'found: for n in (1..=stems.len().min(5)).rev() {
-            for i in 0..=stems.len() - n {
-                if let Some(subject) = names.get(&stems[i..i + n]) {
-                    who = Some((subject.clone(), i, n));
-                    break 'found;
-                }
-            }
-        }
-        if who.is_none() {
-            // One word of a longer name ("Asha" for "Asha Rao"), if only one subject has it.
-            for (i, s) in stems.iter().enumerate() {
-                if FILLER.contains(&q[i].as_str()) || when_words.contains(&i) {
-                    continue;
-                }
-                if let Some(owners) = single.get(s).filter(|o| o.len() == 1) {
-                    who = Some((owners.iter().next().unwrap().clone(), i, 1));
-                    break;
-                }
-            }
-        }
+        let who = match (self.who(&q, &when_words)?, previous) {
+            (Some(found), _) => Some(found),
+            // No subject in the question: it is about the one before. It takes up no words.
+            (None, Some((subject, _))) => Some((subject.to_string(), usize::MAX, 0)),
+            (None, None) => None,
+        };
         let Some((subject, at, len)) = who else {
             let asked: Vec<String> = q.iter().enumerate().filter(|(i, w)| !when_words.contains(i) && !FILLER.contains(&w.as_str())).map(|(_, w)| w.clone()).collect();
             return self.ask_passages(question, None, &asked);
@@ -345,7 +328,15 @@ impl Engine {
             (Some((name, _, _)), _) => mentioned = by_value.iter().find(|f| &f.attribute == name).map(|f| f.value.clone()),
             _ => {}
         }
-        // 3. A word from an attribute's description: "live" for "the city a
+        // 3. A wording that was taught: "boss" for manager. The longest one found wins.
+        if attribute.is_none() {
+            let mut taught: Vec<(usize, String)> = self.store.wordings()?.into_iter().filter(|(phrase, _, _)| find_run(&content, &words(phrase)).is_some()).map(|(phrase, name, _)| (words(&phrase).len(), name)).collect();
+            taught.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+            if let Some((_, name)) = taught.into_iter().next() {
+                attribute = Some((name, Via::Taught, 1.0));
+            }
+        }
+        // 4. A word from an attribute's description: "live" for "the city a
         //    person lives in". Only words that a single description uses count,
         //    so that "person" or "company" decide nothing.
         if attribute.is_none() {
@@ -362,7 +353,7 @@ impl Engine {
                 attribute = Some((hits[0].1.clone(), Via::Description, 1.0));
             }
         }
-        // 4. Meaning: the attribute, described by its name, its definition and
+        // 5. Meaning: the attribute, described by its name, its definition and
         //    this subject's values, closest to what is left of the question.
         if attribute.is_none() && !rest.is_empty() {
             if let Some((_, embedder)) = self.meaning.as_ref().filter(|(_, e)| !e.name().starts_with("hash-")) {
@@ -394,6 +385,14 @@ impl Engine {
                             attribute = Some(((*name).clone(), Via::Meaning, *score));
                         }
                     }
+                }
+            }
+        }
+        // 6. Nothing to ask in the question itself: the same thing as before.
+        if attribute.is_none() && content.is_empty() {
+            if let Some((_, Some(same))) = previous {
+                if self.store.cardinality(same)?.is_some() {
+                    attribute = Some((same.to_string(), Via::Context, 1.0));
                 }
             }
         }
@@ -455,6 +454,69 @@ impl Engine {
         }
         let status = if held.is_empty() { AskStatus::Found } else { AskStatus::Conflicting };
         Ok(Asked { status, answer, yes, subject: Some(display), attribute: Some(attribute), values, facts, held, passages: vec![], via, score })
+    }
+
+    /// The stored subject a question names: (subject, first word, word count).
+    fn who(&self, q: &[String], when_words: &BTreeSet<usize>) -> Result<Option<(String, usize, usize)>> {
+        // Every stored name, by its words. The longest name found in the question wins.
+        let mut names: HashMap<Vec<String>, String> = HashMap::new();
+        let mut single: HashMap<String, BTreeSet<String>> = HashMap::new();
+        for subject in self.store.subjects()? {
+            let mut all = self.store.aliases_of(&subject)?;
+            all.push(subject.clone());
+            for name in all {
+                let tokens = words(&name);
+                for t in &tokens {
+                    single.entry(stem(t)).or_default().insert(subject.clone());
+                }
+                names.insert(tokens.iter().map(|t| stem(t)).collect(), subject.clone());
+            }
+        }
+        let stems: Vec<String> = q.iter().map(|w| stem(w)).collect();
+        let mut who: Option<(String, usize, usize)> = None; // subject, start, length
+        'found: for n in (1..=stems.len().min(5)).rev() {
+            for i in 0..=stems.len() - n {
+                if let Some(subject) = names.get(&stems[i..i + n]) {
+                    who = Some((subject.clone(), i, n));
+                    break 'found;
+                }
+            }
+        }
+        if who.is_none() {
+            // One word of a longer name ("Asha" for "Asha Rao"), if only one subject has it.
+            for (i, s) in stems.iter().enumerate() {
+                if FILLER.contains(&q[i].as_str()) || when_words.contains(&i) {
+                    continue;
+                }
+                if let Some(owners) = single.get(s).filter(|o| o.len() == 1) {
+                    who = Some((owners.iter().next().unwrap().clone(), i, 1));
+                    break;
+                }
+            }
+        }
+        Ok(who)
+    }
+
+    /// Learn that a wording means an attribute, so that `ask` understands it
+    /// next time. `wording` is a few words ("boss") or a whole question
+    /// ("Who is Arjun's boss?"): the subject, the date and the small words
+    /// are dropped and what is left is remembered. Returns the phrase learned.
+    pub fn teach(&self, wording: &str, attribute: &str, source: &str, now: i64) -> Result<String> {
+        let q = words(wording);
+        let (_, when_words) = when_of(&q, now);
+        let named = self.who(&q, &when_words)?;
+        let phrase: Vec<String> = q
+            .iter()
+            .enumerate()
+            .filter(|(i, w)| !when_words.contains(i) && !FILLER.contains(&w.as_str()) && named.as_ref().is_none_or(|(_, at, len)| !(*at..at + len).contains(i)))
+            .map(|(_, w)| w.clone())
+            .collect();
+        if phrase.is_empty() {
+            return Err(format!("nothing to learn from '{wording}': it has no words of its own besides the subject, the date and small words").into());
+        }
+        let phrase = phrase.join(" ");
+        self.store.learn_wording(&phrase, attribute, source, now)?;
+        Ok(phrase)
     }
 
     /// No fact fits: look in the stored passages. A passage is given as the

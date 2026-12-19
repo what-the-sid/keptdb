@@ -72,6 +72,31 @@ answer.status    # 'conflicting'   because a guess is on hold against it
 
 It understands "now", "in February", "on 2026-02-15", "last year", yes-or-no questions, and rewordings such as "eat" for diet. If it cannot tell what you mean, it says what it does know instead of guessing. It answers direct questions about one thing; it does not reason across several facts.
 
+**Follow-up questions** keep the context. Ask the answer, not the memory, and it remembers who and what you were talking about:
+
+```python
+memory.add("Maya", "allergy", "peanuts", since="2026-01-10", source="Maya, in chat")
+
+answer = memory.ask("Is Maya vegan now?")
+# Yes. Maya's diet is vegan, since 2026-03-02 (Maya, in chat). ...
+
+then = answer.ask("and in February?")             # still Maya, still her diet
+# Maya's diet was pescatarian, from 2026-02-01 to 2026-03-02 (Maya, in chat).
+
+then.ask("what about her allergies?")             # still Maya
+# Maya's allergy is peanuts, since 2026-01-10 (Maya, in chat).
+```
+
+Each answer carries only a subject and an attribute forward, so a chain stays as exact as a single question. Naming someone or something new moves the conversation on to it.
+
+**`teach`** fixes a wording `ask` did not understand. It learns it once, for every subject, as an ordinary record you can list and remove:
+
+```python
+memory.ask("Who is Arjun's boss?")      # Not recorded as a fact about Arjun Rao. Known about Arjun Rao: manager.
+memory.teach("boss", "manager")
+memory.ask("Who is Arjun's boss?")      # Arjun Rao's manager is Leela, since 2025-01-01.
+```
+
 **`get`, `history` and `why`** are the exact versions, for code:
 
 ```python
@@ -185,7 +210,7 @@ Measured on an Apple M3 Pro. Run `sh bench/run.sh` to reproduce them.
 | Declined ("not recorded" or "closest note") when an answer existed | 8 |
 | Time per question | 0.1 ms |
 
-The 8 it declined were rewordings too far from the stored names, such as "who is Arjun's boss?" for an attribute called `manager`. The matching thresholds were tuned on this same set, so treat it as a demonstration, not a benchmark.
+The 8 it declined were rewordings too far from the stored names, such as "who is Arjun's boss?" for an attribute called `manager`. Teaching those wordings once (`memory.teach("boss", "manager")`) brought the reworded questions from 4 of 14 to 14 of 14 with no model at all. The matching thresholds were tuned on this same set, so treat it as a demonstration, not a benchmark.
 
 | Question | Keyword search | KeptDB |
 |---|---|---|

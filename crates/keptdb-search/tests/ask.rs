@@ -89,7 +89,9 @@ impl Drop for Folder {
 }
 
 fn engine(embedder: Box<dyn Embedder>) -> (Folder, Engine) {
-    let dir = std::env::temp_dir().join(format!("keptdb-ask-{}-{}", std::process::id(), embedder.name()));
+    // Tests run side by side, so each gets a folder of its own.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("keptdb-ask-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut engine = Engine::open(dir.join("ask.db"), embedder).unwrap();
@@ -235,6 +237,80 @@ fn questions_by_name_value_and_date_need_no_model() {
     let (_, wrong, _) = grade(&engine, NOTES, false);
     assert_eq!(wrong, 0);
     assert_eq!(engine.ask("When is lunch served?", day(NOW)).unwrap().answer, "The canteen serves lunch at noon.");
+}
+
+/// A chain of follow-up questions, each carrying the subject and attribute of the answer before.
+#[test]
+fn follow_up_questions_keep_the_context() {
+    let (_dir, engine) = engine(Box::new(HashEmbedder::default()));
+    let steps: [(&str, &str, &[&str]); 9] = [
+        ("What is Maya's diet?", "diet", &["vegan"]),
+        ("and in February?", "diet", &["pescatarian"]),
+        ("and on 2026-01-15?", "diet", &["vegetarian"]),
+        ("What about her allergies?", "allergy", &["peanuts", "shellfish"]),
+        ("and her city?", "city", &["Bengaluru"]),
+        ("in 2023?", "city", &["Kochi"]),
+        ("and Arjun?", "city", &["Pune"]),
+        ("who is his manager?", "manager", &["Leela"]),
+        ("What is the status of Orion?", "status", &["in review"]),
+    ];
+    let mut previous: Option<(String, Option<String>)> = None;
+    for (question, attribute, values) in steps {
+        let context = previous.as_ref().map(|(s, a)| (s.as_str(), a.as_deref()));
+        let got = engine.ask_after(question, day(NOW), context).unwrap();
+        assert_eq!((got.attribute.as_deref(), got.values.iter().map(String::as_str).collect::<Vec<_>>()), (Some(attribute), values.to_vec()), "{question} -> {}", got.answer);
+        previous = Some((got.subject.clone().unwrap(), got.attribute.clone()));
+    }
+    // Is she vegan? A yes-or-no follow-up, by value.
+    let yes = engine.ask_after("is she vegan?", day(NOW), Some(("Maya", Some("city")))).unwrap();
+    assert_eq!((yes.yes, yes.attribute.as_deref()), (Some(true), Some("diet")));
+    // A follow-up that asks something unknown is not answered with the old attribute.
+    let unknown = engine.ask_after("and her phone number?", day(NOW), Some(("Maya", Some("diet")))).unwrap();
+    assert!(unknown.facts.is_empty() && unknown.status == AskStatus::Unclear);
+    // Without context the same words mean nothing.
+    assert!(engine.ask("and in February?", day(NOW)).unwrap().facts.is_empty());
+}
+
+/// Rewordings taught once each. Teaching from a question about one subject
+/// works for every subject.
+#[test]
+fn taught_wordings_are_understood_afterwards() {
+    let (_dir, engine) = engine(Box::new(HashEmbedder::default()));
+    let before = grade(&engine, REWORDED, false);
+    let lessons = [
+        ("What does Maya do for a living?", "job_title", "living"),
+        ("boss", "manager", "boss"),
+        ("When is Orion due?", "deadline", "due"),
+        ("Who is responsible for Orion?", "owner", "responsible"),
+        ("How many licences does Acme have?", "seats", "licences"),
+        ("What does Maya eat?", "diet", "eat"),
+        ("allergic", "allergy", "allergic"),
+        ("languages", "speaks", "languages"),
+        ("tools connected", "uses_integration", "tools connected"),
+        ("What port does Orion's API listen on in 2026?", "api_port", "port api listen"),
+        ("Who does Arjun work for?", "employer", "work"),
+    ];
+    for (wording, attribute, phrase) in lessons {
+        assert_eq!(engine.teach(wording, attribute, "test", day(NOW)).unwrap(), phrase);
+    }
+    let after = grade(&engine, REWORDED, true);
+    println!("reworded, no model: {} of {} before teaching, {} after", before.0, REWORDED.len(), after.0);
+    assert_eq!(after, (REWORDED.len(), 0, 0));
+    // Nothing else changed its answer.
+    for cases in [BY_NAME, BY_VALUE_AND_DATE, NOT_RECORDED] {
+        assert_eq!(grade(&engine, cases, true), (cases.len(), 0, 0));
+    }
+    // A wording taught on one subject works for another, including "not recorded".
+    let maya = engine.ask("Who is Maya's boss?", day(NOW)).unwrap();
+    assert_eq!((maya.via, maya.answer.as_str()), (Via::Taught, "Not recorded: Maya's manager."));
+    assert_eq!(engine.ask("Is Leela Arjun's boss?", day(NOW)).unwrap().yes, Some(true));
+    // It is an ordinary record: listed, moved, removed.
+    assert!(engine.store.wordings().unwrap().contains(&("boss".to_string(), "manager".to_string(), "test".to_string())));
+    assert_eq!(engine.store.learn_wording("boss", "owner", "test", 0).unwrap(), Some("manager".to_string()));
+    assert!(engine.store.forget_wording("boss").unwrap());
+    assert_eq!(engine.ask("Who is Arjun's boss?", day(NOW)).unwrap().via, Via::Nothing);
+    assert!(engine.teach("Who is Maya?", "manager", "test", day(NOW)).is_err());
+    assert!(engine.teach("boss", "no_such_attribute", "test", day(NOW)).is_err());
 }
 
 #[cfg(feature = "model2vec")]
