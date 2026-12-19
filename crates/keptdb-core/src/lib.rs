@@ -24,6 +24,8 @@
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 mod content;
+mod links;
+pub use links::{detect_paths, FileLink, FileState, Stale, MAX_LINKS};
 mod time;
 pub use time::{date_to_ms, ms_to_date, parse_time, show_time};
 pub use content::{query_terms, split_passages, Change, Match, PassageHit, PendingVersion, StoreOptions, Stored, Version};
@@ -330,6 +332,7 @@ impl Store {
         }
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(content::SCHEMA)?;
+        conn.execute_batch(links::SCHEMA)?;
         Ok(Store { conn })
     }
 

@@ -114,8 +114,9 @@ fn fact_json(f: &Fact) -> Value {
     })
 }
 
-fn hit_json(h: &PassageHit) -> Value {
-    json!({ "item": h.item, "passage": h.position, "text": h.text })
+/// "src/export.ts changed", for each linked file that changed or is gone.
+fn stale_json(stale: &[keptdb_core::Stale]) -> Value {
+    json!(stale.iter().map(|s| s.describe()).collect::<Vec<_>>())
 }
 
 fn status(s: Status) -> &'static str {
@@ -148,6 +149,7 @@ pub fn definitions() -> Value {
                 "cardinality": { "type": "string", "enum": ["one", "many"], "description": "Only when adding a new attribute: 'one' if a subject has a single value at a time (a newer value replaces the older), 'many' if values accumulate." },
                 "definition": s("Only when adding a new attribute: one line saying what it means."),
                 "new_attribute": { "type": "boolean", "description": "Only after being told a new attribute looks like an existing one: true to add it anyway." },
+                "files": { "type": "array", "items": { "type": "string" }, "description": "For a document about code: the files it describes, as paths inside the project. Paths written in the text are linked by themselves. When a linked file later changes or is removed, the note comes back marked 'may_be_out_of_date'." },
                 "source": s("Where this came from: a conversation, file, URL or tool."),
                 "trust": { "type": "string", "enum": ["user", "document", "tool", "web", "agent"], "description": "Who asserted it. A lower-trust source cannot replace a higher-trust fact; it is held as a conflict instead. Defaults to 'agent'." },
             }), json!([])),
@@ -248,6 +250,11 @@ impl Tools {
                 Ok(json!({ "learned": phrase, "attribute": attribute }))
             }
             "unteach" => Ok(json!({ "forgotten": self.engine.store.forget_wording(text(args, "wording")?).map_err(err)? })),
+            "stale" => Ok(json!(self.engine.store.stale_items(&self.engine.files_root).map_err(err)?.into_iter().map(|(item, stale)| json!({ "name": item, "because": stale_json(&stale) })).collect::<Vec<_>>())),
+            "confirm" => {
+                let name = text(args, "name")?;
+                Ok(json!({ "name": name, "linked_files": self.engine.store.confirm_files(name, &self.engine.files_root.clone()).map_err(err)? }))
+            }
             "wordings" => Ok(json!(self.engine.store.wordings().map_err(err)?.into_iter().map(|(phrase, attribute, source)| json!({ "wording": phrase, "attribute": attribute, "source": source })).collect::<Vec<_>>())),
             _ => self.call(name, args),
         }
@@ -259,15 +266,36 @@ impl Tools {
         }).collect())
     }
 
+    /// A passage, with `may_be_out_of_date` when a file it is linked to changed or is gone.
+    fn hit_json(&self, h: &PassageHit) -> Value {
+        let mut hit = json!({ "item": h.item, "passage": h.position, "text": h.text });
+        match self.engine.stale(h) {
+            Ok(stale) if !stale.is_empty() => hit["may_be_out_of_date"] = stale_json(&stale),
+            _ => {}
+        }
+        hit
+    }
+
+    fn files(args: &Value) -> Vec<&str> {
+        args.get("files").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
+    }
+
     fn store(&mut self, args: &Value) -> ToolResult {
         let trust = Trust::parse(opt(args, "trust").unwrap_or("agent")).map_err(err)?;
         let source = opt(args, "source").unwrap_or("");
         if args.get("text").is_some() {
             let name = text(args, "name")?;
+            self.engine.store.check_files(&self.engine.files_root, &Self::files(args)).map_err(err)?;
             let stored = self
                 .engine
                 .store_item(name, text(args, "text")?, StoreOptions { trust, source, note: "" })
                 .map_err(err)?;
+            let named = Self::files(args);
+            let linked: Vec<String> = if named.is_empty() {
+                self.engine.store.file_links(name).map_err(err)?.into_iter().map(|l| l.path).collect()
+            } else {
+                self.engine.link_files(name, &named).map_err(err)?
+            };
             let facts = match &self.reader {
                 Some(wake) => {
                     let _ = wake.send(());
@@ -278,7 +306,7 @@ impl Tools {
             return Ok(json!({
                 "stored": "document", "name": name, "version": stored.version.number,
                 "changed": stored.changed, "passages": stored.version.passages, "new_passages": stored.new_passages,
-                "facts": facts,
+                "facts": facts, "linked_files": linked,
             }));
         }
         let (subject, attribute, value) = (text(args, "subject")?, text(args, "attribute")?, text(args, "value")?);
@@ -347,7 +375,7 @@ impl Tools {
         Ok(json!({
             "status": match r.status { SearchStatus::Found => "found", SearchStatus::WeakMatch => "weak_match", SearchStatus::NotRecorded => "not_recorded" },
             "matched_by": match r.path { Path_::Keyword => "keywords", Path_::Semantic => "meaning", Path_::Hybrid => "keywords and meaning" },
-            "results": r.hits.iter().map(hit_json).collect::<Vec<_>>(),
+            "results": r.hits.iter().map(|h| self.hit_json(h)).collect::<Vec<_>>(),
             "more_available": r.truncated,
         }))
     }
@@ -357,7 +385,7 @@ impl Tools {
         let hits = self.engine.store.grep(text(args, "text")?, limit + 1).map_err(err)?;
         Ok(json!({
             "status": if hits.is_empty() { "not_recorded" } else { "found" },
-            "results": hits.iter().take(limit).map(hit_json).collect::<Vec<_>>(),
+            "results": hits.iter().take(limit).map(|h| self.hit_json(h)).collect::<Vec<_>>(),
             "more_available": hits.len() > limit,
         }))
     }
@@ -365,6 +393,7 @@ impl Tools {
     fn read(&mut self, args: &Value) -> ToolResult {
         let name = text(args, "name")?;
         let store = &self.engine.store;
+        let stale = store.stale_files(name, None, &self.engine.files_root).map_err(err)?;
         let Some(current) = store.read_item(name).map_err(err)? else {
             return Ok(json!({ "status": "not_recorded", "name": name, "known_documents": store.items().map_err(err)? }));
         };
@@ -385,6 +414,8 @@ impl Tools {
             "status": "found", "name": name, "version": version, "latest_version": history.len(),
             "source": info.map(|v| v.source.clone()), "trust": info.map(|v| v.trust.as_str()),
             "text": body, "truncated": truncated,
+            "linked_files": store.file_links(name).map_err(err)?.into_iter().map(|l| l.path).collect::<Vec<_>>(),
+            "may_be_out_of_date": stale_json(&stale),
         }))
     }
 
@@ -456,6 +487,7 @@ impl Tools {
             "facts": asked.facts.iter().map(fact_json).collect::<Vec<_>>(),
             "held": asked.held.iter().map(fact_json).collect::<Vec<_>>(),
             "passages": asked.passages.iter().map(|p| p.text.clone()).collect::<Vec<_>>(),
+            "may_be_out_of_date": stale_json(&asked.passages.iter().flat_map(|p| self.engine.stale(p).unwrap_or_default()).collect::<Vec<_>>()),
         }))
     }
 

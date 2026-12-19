@@ -66,6 +66,8 @@ facts are derived.
 
 ```sql
 CREATE TABLE attributes (name TEXT PRIMARY KEY, cardinality TEXT NOT NULL, definition TEXT NOT NULL DEFAULT '');
+-- Files a note describes, with a BLAKE3 hash of each file's content when it was linked. Not derived from the log.
+CREATE TABLE file_links (item TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, explicit INTEGER NOT NULL DEFAULT 0, linked_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (item, path));
 -- Words taught for an attribute ('boss' for manager), used by ask. Not derived from the log.
 CREATE TABLE wordings (phrase TEXT PRIMARY KEY, attribute TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', learned_at INTEGER NOT NULL DEFAULT 0);
 ```

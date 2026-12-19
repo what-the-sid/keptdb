@@ -78,6 +78,31 @@ Both commands print nothing and succeed when the memory file does not exist or a
 
 This has been checked against Claude Code's documented hook format and run by hand with that input. It has not yet been measured inside live agent sessions.
 
+**Notes that know when the code moved on.** A note about code is only safe while that code is unchanged. When a note is stored, the file paths written in it are linked to it, with a fingerprint of each file's content. The agent can also name files in the `store` tool's `files` field, for a note that does not mention them.
+
+```console
+$ keptdb .keptdb/memory.db store notes/decisions decisions.txt
+notes/decisions: version 1 (3 passages, 3 new)
+linked to: src/middleware/auth.ts, src/export.ts
+```
+
+Later, someone edits `src/export.ts` and deletes `src/middleware/auth.ts`. The note still comes back, with the reason to doubt it:
+
+```text
+You:    the csv export is failing for big customers, fix it
+Added:  Note notes/decisions: The CSV export in `src/export.ts:1` times out above 50,000 rows;
+        it must be paginated. [May be out of date: src/export.ts changed since this was written.
+        Check the file.]
+```
+
+- Each passage answers only for the files it names. The export paragraph above is not blamed for the deleted auth file. Files given in `files` hold for the whole note.
+- The session brief lists the notes affected, and so does `keptdb .keptdb/memory.db stale`.
+- The mark clears when the note is stored again, or when `keptdb .keptdb/memory.db confirm notes/decisions` says it still holds.
+- The note is marked, never hidden: a changed file does not prove a note wrong, and most edits leave it true.
+- Only the file's content is compared, so any edit to a linked file marks the note, including one that has nothing to do with it. Paths must be inside the project folder, which is the folder the command runs in, or `--root`.
+
+Facts (`set`, `store` with a subject) are not linked to files yet; only notes are.
+
 **3. Work as usual.** A project then goes like this:
 
 | Session | You say | The agent does | Next time |

@@ -51,6 +51,36 @@ def check_facts(folder):
         raise AssertionError("an unknown attribute was accepted")
 
 
+def check_file_links(folder):
+    here = os.getcwd()
+    os.chdir(folder)
+    try:
+        os.makedirs("src")
+        with open("src/export.py", "w") as f:
+            f.write("LIMIT = 50000\n")
+        with open("src/queue.py", "w") as f:
+            f.write("QUEUE = 'postgres'\n")
+        memory = Memory("links.db")
+        memory.save("notes/export", "The export in src/export.py times out above 50,000 rows.")
+        memory.save("notes/queue", "We dropped Redis for the job queue.", files=["src/queue.py"])
+        assert memory.stale() == {}
+        with open("src/export.py", "a") as f:
+            f.write("# paginated\n")
+        os.remove("src/queue.py")
+        assert memory.stale() == {"notes/export": ["src/export.py changed"], "notes/queue": ["src/queue.py no longer exists"]}
+        found = memory.search(query="export times out")["results"][0]
+        assert found["may_be_out_of_date"] == ["src/export.py changed"], found
+        assert memory.confirm("notes/export") == 1 and "notes/export" not in memory.stale()
+        try:
+            memory.save("notes/bad", "x", files=["../outside.py"])
+            raise AssertionError("a path outside the folder was accepted")
+        except Exception as e:
+            assert "not a path inside" in str(e), e
+        assert memory.read(name="notes/bad")["status"] == "not_recorded"
+    finally:
+        os.chdir(here)
+
+
 def check_short_calls(folder):
     memory = Memory(os.path.join(folder, "short.db"))
     memory.set("maya", "city", "Kochi", since="2024-01-10")
@@ -130,6 +160,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         check_facts(folder)
         check_short_calls(folder)
+        check_file_links(folder)
         check_documents(folder)
         model = os.environ.get("KEPTDB_TEST_MODEL")
         if model:

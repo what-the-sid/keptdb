@@ -87,6 +87,9 @@ pub struct Engine {
     /// The embedder and its vector files. `None` while no model is loaded:
     /// search then uses keywords only, and stored passages wait to be embedded.
     meaning: Option<(VectorIndex, Box<dyn Embedder>)>,
+    /// The project folder that linked file paths are relative to. Starts as
+    /// the folder the program runs in.
+    pub files_root: PathBuf,
 }
 
 /// Where the vector files for a database and embedder live.
@@ -114,7 +117,7 @@ impl Engine {
     /// Wrap a store that is already open. `db` is its file, which decides
     /// where vector files go.
     pub fn with_store(store: Store, db: impl AsRef<Path>) -> Result<Engine> {
-        Ok(Engine { store, db: db.as_ref().to_path_buf(), meaning: None })
+        Ok(Engine { store, db: db.as_ref().to_path_buf(), meaning: None, files_root: std::env::current_dir().unwrap_or_default() })
     }
 
     /// Start using an embedder: open its vector files and embed every passage
@@ -166,8 +169,24 @@ impl Engine {
     /// Store a document and index its new passages.
     pub fn store_item(&mut self, name: &str, text: &str, opts: StoreOptions<'_>) -> Result<Stored> {
         let stored = self.store.store_item_with(name, text, opts)?;
+        // File paths named in the text are linked, so the note can be
+        // flagged later when one of those files changes.
+        self.store.link_files(name, &self.files_root.clone(), &[], text)?;
         self.sync()?;
         Ok(stored)
+    }
+
+    /// Link a note to the files it describes, besides those its text names.
+    /// Returns every file it is now linked to.
+    pub fn link_files(&mut self, name: &str, files: &[&str]) -> Result<Vec<String>> {
+        let text = self.store.read_item(name)?.ok_or_else(|| format!("no note named '{name}'"))?;
+        Ok(self.store.link_files(name, &self.files_root.clone(), files, &text)?)
+    }
+
+    /// Why a passage may be out of date: the files it is linked to that
+    /// changed or are gone since it was written or confirmed.
+    pub fn stale(&self, hit: &PassageHit) -> Result<Vec<keptdb_core::Stale>> {
+        Ok(self.store.stale_files(&hit.item, Some(&hit.text), &self.files_root)?)
     }
 
     /// Attributes already in the catalogue that may mean the same as a

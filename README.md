@@ -50,6 +50,7 @@ Yes. KeptDB is built on SQLite, and none of this is magic. It is the part you wo
 | What happens when sources disagree | A weaker source (`agent`, `web`) cannot replace a stronger one (`user`, `document`, `tool`); its claim is held until someone settles it |
 | A record of why each value is believed, and a way to take a write back | Every write is logged with its source and the rule applied; any write can be undone |
 | Turning a plain question into the right lookup | `ask` finds the subject, the attribute and the date in the question, with no language model |
+| Noticing that a note about code is stale | A note is linked to the files it names; when one changes or is deleted, the note comes back marked "may be out of date" |
 | A way for a model to know that something is not known | Lookups return `found`, `not_recorded` or `conflicting` |
 | Search over notes and documents, by meaning, with versions | Built in, in the same file, with no vector database |
 | Tools so an AI agent can use all of it | A ready server for Claude Code, Cursor and other MCP clients |

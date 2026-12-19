@@ -215,9 +215,23 @@ class Memory:
                   + d["rule"].replace("held: ", "") for d in answer.get("disputed_by", [])]
         return "\n".join(lines) or "nothing recorded"
 
-    def save(self, name, text, *, source=None, trust="document"):
-        """Store a document, or a new version of it. Returns its version number."""
-        return self._call("store", name=name, text=text, source=source, trust=trust)["version"]
+    def save(self, name, text, *, files=None, source=None, trust="document"):
+        """Store a document, or a new version of it. Returns its version number.
+
+        files: for a note about code, the files it describes, as paths inside
+        the folder the program runs in. Paths written in the text are linked
+        by themselves. When a linked file later changes or is removed, the
+        note is listed by `stale()` until it is saved again or confirmed.
+        """
+        return self._call("store", name=name, text=text, files=files, source=source, trust=trust)["version"]
+
+    def stale(self):
+        """Notes that may be out of date, as {name: ["src/export.ts changed", ...]}."""
+        return {n["name"]: n["because"] for n in self._call("stale")}
+
+    def confirm(self, name):
+        """Say a note still holds: record its linked files as they are now."""
+        return self._call("confirm", name=name)["linked_files"]
 
     def find(self, query, *, limit=5):
         """The passages that best match a question, best first, as text."""

@@ -626,6 +626,7 @@ impl Store {
         tx.execute("DELETE FROM manifest WHERE version_id IN (SELECT id FROM versions WHERE item_id = ?1)", params![item_id])?;
         tx.execute("DELETE FROM versions WHERE item_id = ?1", params![item_id])?;
         tx.execute("DELETE FROM items WHERE id = ?1", params![item_id])?;
+        tx.execute("DELETE FROM file_links WHERE item = ?1", params![name])?;
         tx.execute("UPDATE ops SET subject = '', value = '' WHERE kind = 'content' AND subject = ?1", params![name])?;
         let orphans: Vec<(i64, String)> = {
             let mut stmt = tx.prepare(

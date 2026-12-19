@@ -69,6 +69,9 @@ impl Engine {
                 held.value
             ));
         }
+        for (item, stale) in self.store.stale_items(&self.files_root)?.iter().take(5) {
+            out.push_str(&format!("May be out of date: {item} ({}).\n", stale.iter().map(|s| s.describe()).collect::<Vec<_>>().join(", ")));
+        }
         let mut left_out = 0;
         for (_, subject, facts) in &subjects {
             let mut by_attribute: Vec<(String, Vec<String>)> = Vec::new();
@@ -109,6 +112,17 @@ impl Engine {
         Ok(out)
     }
 
+    /// A recalled note, with a warning when a file it describes has changed.
+    fn note_line(&self, hit: &keptdb_core::PassageHit) -> Result<String> {
+        let stale = self.stale(hit)?;
+        let warning = if stale.is_empty() {
+            String::new()
+        } else {
+            format!(" [May be out of date: {} since this was written. Check the file.]", stale.iter().map(|s| s.describe()).collect::<Vec<_>>().join(", "))
+        };
+        Ok(format!("Note {}: {}{warning}", hit.item, clip(&hit.text, 300)))
+    }
+
     /// What the store holds about a message, or `None`. It answers only when
     /// the message names a stored subject and something recorded about it,
     /// or when a note is close in meaning; a guess is never returned.
@@ -127,7 +141,7 @@ impl Engine {
                 lines.push(clip(answer, 300));
             } else if let Some(hit) = asked.passages.first() {
                 seen = Some(hit.passage_id);
-                lines.push(format!("Note {}: {}", hit.item, clip(&hit.text, 300)));
+                lines.push(self.note_line(hit)?);
             }
         }
         // Notes close in meaning. Keyword-only stores get these just when every word matches.
@@ -136,7 +150,7 @@ impl Engine {
         let found = self.search(&message, &opts)?;
         if found.status == SearchStatus::Found {
             for hit in found.hits.iter().filter(|h| Some(h.passage_id) != seen) {
-                lines.push(format!("Note {}: {}", hit.item, clip(&hit.text, 300)));
+                lines.push(self.note_line(hit)?);
             }
         }
         if lines.is_empty() {

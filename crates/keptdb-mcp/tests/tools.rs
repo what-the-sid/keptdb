@@ -223,6 +223,36 @@ fn a_write_is_found_in_the_log_and_undone() {
 }
 
 #[test]
+fn a_note_is_marked_when_a_file_it_names_changes() {
+    let t = Temp::new("links");
+    let mut tools = tools(&t);
+    let project = t.0.with_extension("project");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("src/export.ts"), "limit = 50000").unwrap();
+    std::fs::write(project.join("src/queue.ts"), "postgres").unwrap();
+    tools.engine.files_root = project.clone();
+
+    let stored = ok(&mut tools, "store", json!({ "name": "notes/export", "text": "The export in src/export.ts times out above 50,000 rows." }));
+    assert_eq!(stored["linked_files"], json!(["src/export.ts"]));
+    let stored = ok(&mut tools, "store", json!({ "name": "notes/queue", "text": "We dropped Redis for the job queue.", "files": ["src/queue.ts"] }));
+    assert_eq!(stored["linked_files"], json!(["src/queue.ts"]));
+    let found = ok(&mut tools, "search", json!({ "query": "export times out" }));
+    assert!(found["results"][0].get("may_be_out_of_date").is_none());
+
+    std::fs::write(project.join("src/export.ts"), "limit = 100000").unwrap();
+    std::fs::remove_file(project.join("src/queue.ts")).unwrap();
+    let found = ok(&mut tools, "search", json!({ "query": "export times out" }));
+    assert_eq!(found["results"][0]["may_be_out_of_date"], json!(["src/export.ts changed"]));
+    assert_eq!(ok(&mut tools, "grep", json!({ "text": "Redis" }))["results"][0]["may_be_out_of_date"], json!(["src/queue.ts no longer exists"]));
+    assert_eq!(ok(&mut tools, "read", json!({ "name": "notes/queue" }))["may_be_out_of_date"], json!(["src/queue.ts no longer exists"]));
+
+    // A path outside the project stores nothing.
+    assert!(tools.call("store", &json!({ "name": "notes/bad", "text": "x", "files": ["../secret"] })).is_err());
+    assert_eq!(ok(&mut tools, "read", json!({ "name": "notes/bad" }))["status"], "not_recorded");
+    let _ = std::fs::remove_dir_all(&project);
+}
+
+#[test]
 fn ask_is_a_tool_for_agents() {
     let t = Temp::new("ask");
     let mut tools = tools(&t);

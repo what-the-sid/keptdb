@@ -133,8 +133,18 @@ class Memory {
   }
 
   /** Store a document, or a new version of it. Returns its version number. */
-  save(name, text, { source, trust = 'document' } = {}) {
-    return this.call('store', { name, text, source, trust }).version
+  save(name, text, { files, source, trust = 'document' } = {}) {
+    return this.call('store', { name, text, files, source, trust }).version
+  }
+
+  /** Notes that may be out of date, as { name: ['src/export.ts changed', ...] }. */
+  stale() {
+    return Object.fromEntries(this.call('stale').map(n => [n.name, n.because]))
+  }
+
+  /** Say a note still holds: record its linked files as they are now. */
+  confirm(name) {
+    return this.call('confirm', { name }).linked_files
   }
 
   /** The passages that best match a question, best first, as text. */

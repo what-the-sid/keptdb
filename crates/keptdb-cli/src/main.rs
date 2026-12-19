@@ -28,7 +28,11 @@ const USAGE: &str = "usage: keptdb <file> <command>
   search <words...>
   check                                       verify the file, the log and stored content
 
-  store <name> <file> [--trust T] [--source S] [--note N]   store a document (use - for standard input)
+  store <name> <file> [--trust T] [--source S] [--note N] [--files a,b]
+                                              store a document (use - for standard input). File paths in
+                                              its text, and those in --files, are linked to it
+  stale                                       notes whose linked files changed or are gone
+  confirm <name>                              the note still holds: record its files as they are now
   read <name> [--version N | --snapshot LABEL]
   versions <name>
   diff <name> <from> <to>
@@ -36,6 +40,7 @@ const USAGE: &str = "usage: keptdb <file> <command>
   snapshot <label>                            name the current state
   snapshots
 
+Linked file paths are relative to the folder you run in, or to --root DIR.
 Times are whole numbers; the default is now, in milliseconds since 1970.
 Add --fast to trade power-loss safety for speed (see README).";
 
@@ -130,6 +135,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.len() < 2 {
         return Err(USAGE.into());
     }
+    let files = flag(&mut args, "--files").unwrap_or_default();
+    let root = flag(&mut args, "--root").map(std::path::PathBuf::from).unwrap_or(std::env::current_dir()?);
     let budget = flag(&mut args, "--budget").map(|v| v.parse::<usize>()).transpose()?;
     if args.len() < 2 {
         return Err(USAGE.into());
@@ -190,6 +197,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let asked = engine.ask(&question.join(" "), at.unwrap_or_else(now)).map_err(|e| e.to_string())?;
             println!("{}", asked.answer);
         }
+        ("stale", []) => {
+            let stale = store.stale_items(&root)?;
+            for (item, because) in &stale {
+                println!("{item}: {}", because.iter().map(|s| s.describe()).collect::<Vec<_>>().join(", "));
+            }
+            if stale.is_empty() {
+                println!("no note has a linked file that changed");
+            }
+        }
+        ("confirm", [name]) => println!("{name}: confirmed against {} linked files", store.confirm_files(name, &root)?),
         ("teach", [attribute, wording @ ..]) if !wording.is_empty() => {
             let engine = keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?;
             let phrase = engine.teach(&wording.join(" "), attribute, &source, now()).map_err(|e| e.to_string())?;
@@ -267,11 +284,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 std::fs::read_to_string(file)?
             };
+            let named: Vec<&str> = files.split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
+            store.check_files(&root, &named)?;
             let r = store.store_item_with(name, &text, StoreOptions { trust, source: &source, note: &note })?;
+            let linked = store.link_files(name, &root, &named, &text)?;
             if r.changed {
                 println!("{name}: version {} ({} passages, {} new)", r.version.number, r.version.passages, r.new_passages);
             } else {
                 println!("{name}: unchanged, still version {}", r.version.number);
+            }
+            if !linked.is_empty() {
+                println!("linked to: {}", linked.join(", "));
             }
         }
         ("read", [name]) => {
