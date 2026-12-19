@@ -1,0 +1,70 @@
+# Give your coding agent a memory
+
+A coding agent starts every session knowing nothing about the last one. The usual fix is a notes file that is loaded into every prompt and grows until it is in the way. `keptdb-mcp` gives the agent nine tools instead (`store`, `search`, `grep`, `read`, `fact`, `timeline`, `resolve`, `undo`, `forget`), and it looks up only what the task needs.
+
+**1. Install and connect it.**
+
+```bash
+cargo install --git https://github.com/what-the-sid/keptdb keptdb-mcp --features model2vec
+```
+
+Claude Code:
+
+```bash
+claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db --model minishlab/potion-base-8M
+```
+
+Antigravity, Cursor, Claude Desktop and other MCP clients, in the client's MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "keptdb": {
+      "command": "keptdb-mcp",
+      "args": ["/path/to/project/.keptdb/memory.db", "--model", "minishlab/potion-base-8M"]
+    }
+  }
+}
+```
+
+`--model` turns on search by meaning with a 30 MB model, downloaded once; without it search is by keyword. Add `--extract` (build with `--features model2vec,gliner`) to have stored notes read into facts in the background.
+
+**2. Tell the agent to use it.** Put this in `CLAUDE.md`, `AGENTS.md` or your client's rules file:
+
+```markdown
+## Project memory
+
+This project has a memory through the `keptdb` tools.
+
+- At the start of a task, look things up before asking or guessing:
+  `search` for notes, `fact` for a single current value.
+- If the status is `not_recorded`, say so. Do not guess.
+- When a decision is made or changes, store it: `store` with `name` and `text`
+  for a note, or with `subject`, `attribute` and `value` for a value that can change.
+  Always give `source`, and `trust: "user"` for what the user said.
+```
+
+**3. Work as usual.** A project then goes like this:
+
+| Session | You say | The agent does | Next time |
+|---|---|---|---|
+| Monday | "Use SQLite, not Postgres. API on port 8787. We tried Redis for sessions and dropped it." | `store` three notes and the port as a fact | |
+| Tuesday, new session | "Add a health check endpoint." | `fact api port` → `8787`; `search "sessions"` → the Redis note | It does not ask which port, and does not suggest Redis again |
+| Thursday | "Move the API to 9090." | `store` the new port | `fact` returns `9090`; `timeline` still shows `8787` before it |
+| Any day | "Which CI do we use?" | `fact` → `not_recorded` | It says it has no record instead of guessing |
+
+**What it gets you, measured.** [bench/mcp_session.py](../bench/mcp_session.py) replays a project like the one above through the real server: 30 project notes and 6 settings, over four sessions, each a fresh server process, so nothing carries over but the memory file.
+
+| Measure | Result |
+|---|---|
+| Settings recalled in a new session | 6 of 6 |
+| After two settings changed: current value returned | 2 of 2, with the earlier value still in the history |
+| A setting that was never stored | `not_recorded` |
+| Questions about the notes, right note first (half of them reworded) | 9 of 12; 10 of 12 in the top three |
+| The same, without the embedding model | 5 of 12 |
+| Text returned per question | about 120 tokens |
+| The alternative: all 30 notes in one file, loaded every session | about 850 tokens, and growing with every note |
+| Time per lookup | 0.1 ms |
+| Server start | under 0.1 s |
+
+This measures what the server gives an agent: whether the right thing comes back, how much text it costs, and how fast. It replays the tool calls a model would make. How often a given model chooses to make them is a separate question that depends on the model and on the instructions above; that has not been measured yet.
