@@ -35,7 +35,9 @@ Two more crates sit on top of the core:
 word. If any passage matches, that is the answer and no embedding model runs.
 Otherwise the query is embedded, and results by meaning are interleaved with
 partial keyword matches. The result says which path ran and carries a status:
-`found`, `weak_match` (leads, not answers) or `not_recorded`.
+`found`, `weak_match` (leads, not answers) or `not_recorded`. When no passage
+holds every word, the status is `found` only if the ranking by meaning is sure
+of its best passage; sharing a word or two with the question is not enough.
 
 **Vector files.** `<database>.vectors/<embedder>/` holds three append-only
 files: one bit per dimension for scanning, one byte per dimension for
@@ -165,7 +167,7 @@ This is an internal test set, not a public benchmark. The check is
 
 ## Build and test
 
-`cargo test --workspace` runs 129 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
+`cargo test --workspace` runs 130 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
 
 ```bash
 cargo test

@@ -219,8 +219,10 @@ memory.save("handbook", "Office hours are 9 to 5.\n\n"
 | `ask("What is Maya's diet?")` | Maya's diet is vegan, since 2026-03-02 | The same |
 | `ask("What does Maya eat?")` | Not recorded as a fact about Maya. Known about Maya: diet. | Maya's diet is vegan, since 2026-03-02 |
 | `find("refunds")` | Refunds are paid within 14 days of a return. | The same |
-| `find("when does the office open")` | The wifi password is changed... (wrong: it only shares small words) | Office hours are 9 to 5. |
+| `find("when does the office open")` | The wifi password passage, which is wrong, marked `weak_match`: a guess | Office hours are 9 to 5., marked `found` |
 | `find("how long until I get my money back")` | The refunds passage, marked `weak_match`: a guess | The refunds passage, marked `found` |
+
+`find` returns the text; `search(query=...)["status"]` gives the mark. A `weak_match` is a lead to check, not an answer, so without a model KeptDB tells you when it is guessing.
 
 The pattern: when the question uses the words that are stored, a model changes nothing. When it uses other words ("eat" for diet, "open" for office hours), the model is what finds the answer.
 

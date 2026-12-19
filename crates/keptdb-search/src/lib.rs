@@ -251,8 +251,12 @@ impl Engine {
         } else {
             let by_meaning = self.semantic(query, wide)?;
             let by_words = self.store.search_passages(query, Match::Any, wide)?;
-            let weak = by_words.is_empty() && by_meaning.first().is_some_and(|h| h.score < opts.weak_below as f64);
-            (Path_::Hybrid, merge(by_words, by_meaning), weak)
+            // No passage holds every word. Unless the ranking by meaning is sure of its
+            // best passage, the results are leads, not answers, even when a passage
+            // shares a word or two with the question. (Putting those passages first
+            // in that case was tried: it lost one right answer in tests/quality.rs.)
+            let unsure = by_meaning.first().is_none_or(|h| h.score < opts.weak_below as f64);
+            (Path_::Hybrid, merge(by_words, by_meaning), unsure)
         };
         if hits.is_empty() {
             weak = false;

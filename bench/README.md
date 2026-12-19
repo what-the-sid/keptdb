@@ -13,7 +13,7 @@ Results go to `bench/results/<date>/`. `machine.txt` records the machine.
 
 | File | What it measures | Test |
 |---|---|---|
-| `tests.txt` | The 129 correctness tests | `cargo test --workspace` |
+| `tests.txt` | The 130 correctness tests | `cargo test --workspace` |
 | `write-speed.txt` | Writes per second, full flush and fast | `keptdb <file> bench 2000` |
 | `scan-speed.txt` | Query time over 1,000,000 vectors | `keptdb-search/tests/engine.rs` |
 | `retrieval.txt` | Right passage first, by search method | `keptdb-search/tests/quality.rs` |

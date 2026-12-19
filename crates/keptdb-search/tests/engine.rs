@@ -123,6 +123,20 @@ fn vectors_take_over_when_the_words_do_not_match() {
 }
 
 #[test]
+fn sharing_a_word_or_two_is_a_lead_not_an_answer() {
+    let t = Temp::new("partial");
+    let (mut e, _) = engine(&t);
+    e.store_item("network", "The wifi password is changed on the first Monday of each month.", StoreOptions::default()).unwrap();
+    // No passage holds every word, and matching by spelling is not sure of any.
+    let r = e.search("how do I get online at the office", &opts(Mode::Auto)).unwrap();
+    assert_eq!((r.path, r.status), (Path_::Hybrid, SearchStatus::WeakMatch), "best score {:?}", r.hits.first().map(|h| h.score));
+    assert!(!r.hits.is_empty());
+    // Every word present is still an answer, and so is a close match on spelling.
+    assert_eq!(e.search("wifi password", &opts(Mode::Auto)).unwrap().status, SearchStatus::Found);
+    assert_eq!(e.search("laptop encryption", &opts(Mode::Auto)).unwrap().status, SearchStatus::Found);
+}
+
+#[test]
 fn nothing_stored_and_nothing_relevant_are_told_apart() {
     let empty = Temp::new("empty");
     let e = Engine::open(&empty.0, Box::new(HashEmbedder::default())).unwrap();
