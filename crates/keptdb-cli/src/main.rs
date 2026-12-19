@@ -19,6 +19,7 @@ const USAGE: &str = "usage: keptdb <file> <command>
   log                                         every write, with its number
   undo <write-number>                         take back a put or a retraction
   ask <question...> [--model NAME] [--at N|YYYY-MM-DD]     a question in plain words; --at sets the date taken as today
+  context <request...> [--model NAME]         what is stored that bears on a request, as text for a language model's prompt
   suggest [words...]                          questions the store can answer, narrowed by what has been typed
   brief [--budget N]                          what a new session should know, in N characters (default 1600)
   recall [words...] [--model NAME]            what is stored about a message; prints nothing unless confident
@@ -90,6 +91,10 @@ fn delivered(args: &[String], model: Option<&str>, budget: Option<usize>, now: i
     };
     engine.files_root = root.to_path_buf();
     let _ = engine.recheck(now); // facts read from files are brought up to date first
+    if args[1] == "context" {
+        let text = engine.context(&args[2..].join(" "), budget.unwrap_or(keptdb_search::BRIEF_CHARS), now).map_err(|e| e.to_string())?;
+        return Ok(Some(text).filter(|t| !t.is_empty()));
+    }
     if args[1] == "brief" {
         let brief = engine.brief(budget.unwrap_or(keptdb_search::BRIEF_CHARS)).map_err(|e| e.to_string())?;
         return Ok(Some(brief).filter(|b| !b.is_empty()));
@@ -158,7 +163,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", hook_settings(&args[0], model.as_deref()));
             return Ok(());
         }
-        "brief" | "recall" => {
+        "brief" | "recall" | "context" => {
             if std::path::Path::new(&args[0]).exists() {
                 if let Ok(Some(text)) = delivered(&args, model.as_deref(), budget, at.unwrap_or_else(now), &root) {
                     print!("{text}");

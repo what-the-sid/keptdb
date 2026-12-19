@@ -229,6 +229,27 @@ class Memory:
         """Forget a taught wording. Returns whether it was known."""
         return self._call("unteach", wording=wording)["forgotten"]
 
+    def context(self, request, *, max_chars=1600, now=None):
+        """What is stored that bears on a request, as text for a prompt.
+
+        For a request that is not a lookup, such as "Help me find recipes
+        for Maya". KeptDB does not write the reply: your language model
+        does. This returns what it should be told first, everything
+        currently believed about the subject the request names, then the
+        notes that fit:
+
+            facts = memory.context("Help me find recipes for Maya")
+            # Known about Maya:
+            # - diet: vegan
+            # - allergy: peanuts
+            # Notes:
+            # - Note maya/notes: Maya cooks for four people on Sundays ...
+            reply = your_model(facts + "\n\nUser: Help me find recipes for Maya")
+
+        Returns "" when nothing is known. No model is needed for this call.
+        """
+        return self._call("context", message=request, max_chars=max_chars, now=now)
+
     def suggest(self, about="", *, limit=5, after=None):
         """Questions the store can answer, newest facts first.
 

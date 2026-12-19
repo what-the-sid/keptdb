@@ -172,6 +172,73 @@ impl Engine {
     }
 }
 
+impl Engine {
+    /// What is stored that bears on a request, as text to put in front of a
+    /// language model. For a request that is not a lookup ("help me find
+    /// recipes for Maya"): everything currently believed about the subject
+    /// it names, then the notes that fit. Empty when nothing is known.
+    ///
+    /// KeptDB does not write the reply. This is the part of the prompt that
+    /// stops the model from guessing or using what is out of date.
+    pub fn context(&self, message: &str, max_chars: usize, now: i64) -> Result<String> {
+        let mut out = String::new();
+        let subject = self.ask(message, now)?.subject;
+        if let Some(subject) = &subject {
+            let mut facts = current(self.store.about(subject)?);
+            facts.sort_by(|a, b| (&a.attribute, a.id).cmp(&(&b.attribute, b.id))); // the same order every time
+            if !facts.is_empty() {
+                out.push_str(&format!("Known about {}:\n", facts[0].subject));
+                let mut seen: Vec<&str> = Vec::new();
+                for fact in &facts {
+                    if seen.contains(&fact.attribute.as_str()) {
+                        continue;
+                    }
+                    seen.push(&fact.attribute);
+                    let values: Vec<&str> = facts.iter().filter(|f| f.attribute == fact.attribute).map(|f| f.value.as_str()).collect();
+                    out.push_str(&format!("- {}: {}\n", fact.attribute.replace(['_', '-'], " "), values.join(", ")));
+                }
+                for c in self.store.conflicts()? {
+                    let (kept, held) = (self.store.get(c.current)?, self.store.get(c.held)?);
+                    if facts.iter().any(|f| f.id == kept.id) {
+                        out.push_str(&format!("- Unconfirmed, do not rely on it: {} {} ({})\n", held.attribute.replace(['_', '-'], " "), held.value, held.source));
+                    }
+                }
+            }
+        }
+        // Notes: the ones search is confident of, and the ones that name the subject.
+        let opts = SearchOptions { limit: 3, budget_chars: 900, weak_below: RECALL_NOTE, ..SearchOptions::default() };
+        let found = self.search(&strip_code(message), &opts)?;
+        let name = subject.as_deref().map(str::to_lowercase);
+        let mut notes = Vec::new();
+        for (i, hit) in found.hits.iter().enumerate() {
+            let names_subject = name.as_ref().is_some_and(|n| hit.text.to_lowercase().contains(n) || hit.item.to_lowercase().contains(n));
+            if (found.status == SearchStatus::Found && i == 0) || names_subject {
+                notes.push(self.note_line(hit)?);
+            }
+        }
+        if !notes.is_empty() {
+            out.push_str("Notes:\n");
+            for note in notes {
+                out.push_str(&format!("- {note}\n"));
+            }
+        }
+        Ok(clip_lines(&out, max_chars))
+    }
+}
+
+/// Whole lines of a text, up to a number of characters.
+fn clip_lines(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        if out.chars().count() + line.chars().count() + 1 > max {
+            break;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.trim_end().to_string()
+}
+
 /// A message without its fenced code blocks: those are material, not the request.
 fn strip_code(message: &str) -> String {
     message.split("```").step_by(2).collect::<Vec<_>>().join(" ")

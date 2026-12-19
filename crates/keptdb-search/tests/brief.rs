@@ -88,3 +88,18 @@ fn recall_speaks_only_about_what_is_stored() {
     let long = format!("what is the orion api port? {}", "and more words ".repeat(400));
     assert!(engine.recall(&long, 100).unwrap().is_none_or(|s| s.len() <= RECALL_CHARS));
 }
+
+#[test]
+fn context_gathers_everything_about_the_subject_a_request_names() {
+    let (_folder, mut engine) = engine("context");
+    project(&mut engine);
+    let text = engine.context("help me move orion to a faster test setup", 1600, 100).unwrap();
+    println!("{text}");
+    assert!(text.starts_with("Known about orion:\n"), "{text}");
+    for line in ["- database: Postgres", "- test runner: Vitest", "- Unconfirmed, do not rely on it: database MySQL"] {
+        assert!(text.contains(line), "{line} missing from:\n{text}");
+    }
+    // A request about nothing stored gets nothing, and a small budget is kept.
+    assert_eq!(engine.context("help me plan a holiday for Priya", 1600, 100).unwrap(), "");
+    assert!(engine.context("help me move orion to a faster test setup", 80, 100).unwrap().chars().count() <= 80);
+}

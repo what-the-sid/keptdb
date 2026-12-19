@@ -14,7 +14,24 @@ Claude Code:
 claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db
 ```
 
-No model is needed. Facts, history, `ask`, the hooks and the file checks all work this way, and notes are found by their words. To also find notes by meaning, install with `--features model2vec` and add `--model minishlab/potion-base-8M` (30 MB, downloaded once).
+No model is needed. Facts, history, `ask`, the hooks and the file checks all work this way, and notes are found by their words.
+
+**When to add the model.** Add it if the agent stores notes (decisions, dead ends, how things work) and should find them when the task is worded differently. Install with `--features model2vec` and add `--model minishlab/potion-base-8M` (30 MB, downloaded once):
+
+```bash
+claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db --model minishlab/potion-base-8M
+```
+
+What changes, on a project with a handbook note saying "Office hours are 9 to 5.":
+
+| | Without a model | With the model |
+|---|---|---|
+| You type "what time does the office open" | `recall` adds nothing: no note shares those words | `recall` adds: Note handbook: Office hours are 9 to 5. |
+| 12 questions about 30 project notes, half reworded | Right note first for 5 | Right note first for 9 |
+| Settings such as the port or the test runner | Recalled, 6 of 6 | The same |
+| Server start | 15 ms | 74 ms |
+
+If the project memory is mostly settings and facts, leave the model out. If it is mostly notes, add it.
 
 Antigravity, Cursor, Claude Desktop and other MCP clients, in the client's MCP configuration:
 
@@ -137,7 +154,7 @@ This marking is for notes. A fact can go further and be read from its file, as d
 | Thursday | "Move the API to 9090." | `store` the new port | `fact` returns `9090`; `timeline` still shows `8787` before it |
 | Any day | "Which CI do we use?" | `fact` → `not_recorded` | It says it has no record instead of guessing |
 
-`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute. Each `ask` reply also lists up to three other questions the store can answer about the same subject, under `also_ask`. When `ask` answers `unclear` and the agent knows which attribute was meant, it can call `ask` again with `means` set to that attribute: the wording is remembered, and works from then on.
+`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute. Outside an agent, an app that builds its own prompts can call `context` with the user's request to get everything stored about its subject in one piece of text. Each `ask` reply also lists up to three other questions the store can answer about the same subject, under `also_ask`. When `ask` answers `unclear` and the agent knows which attribute was meant, it can call `ask` again with `means` set to that attribute: the wording is remembered, and works from then on.
 
 **What it gets you, measured.** [bench/mcp_session.py](../bench/mcp_session.py) replays a project like the one above through the real server: 30 project notes and 6 settings, over four sessions, each a fresh server process, so nothing carries over but the memory file.
 

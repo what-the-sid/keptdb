@@ -148,11 +148,45 @@ memory.find("how long should a recipe take")
 # ['Maya cooks for four on Sundays and likes meals under 40 minutes.']
 ```
 
-## Do I need a model?
+## What about "help me find recipes for Maya"?
 
-No. KeptDB never needs a language model, and everything on this page so far runs with nothing downloaded.
+Writing recipes takes a language model: Claude, GPT, or one running locally. KeptDB is not a language model and does not replace yours. It is what your model reads first, so that it does not guess, and does not use what is out of date.
 
-There is one optional add-on: a small embedding model (30 MB, downloaded once, runs on the CPU). It does one thing, which is matching by meaning when the words differ.
+`context` takes the request and returns what is stored that bears on it:
+
+```python
+memory.add("Maya", "allergy", "peanuts", source="Maya, in chat")
+memory.save("maya/notes", "Maya cooks for four people on Sundays and likes meals that take under 40 minutes.\n\n"
+                          "She is training for a half marathon in October.")
+
+request = "Help me find recipes based on Maya"
+known = memory.context(request)
+# Known about Maya:
+# - allergy: peanuts
+# - diet: vegan
+# - Unconfirmed, do not rely on it: diet keto (she opened a keto recipe)
+# Notes:
+# - Note maya/notes: Maya cooks for four people on Sundays and likes meals that take under 40 minutes.
+# - Note maya/notes: She is training for a half marathon in October.
+
+reply = your_model(known + "\n\nUser: " + request)    # your language model writes the recipes
+```
+
+Your model now knows she is vegan, allergic to peanuts, cooks for four, and that "keto" was only a guess. KeptDB found Maya in the request and gathered this in under a millisecond, with no model of its own.
+
+So there are three different things called a model here:
+
+| | What it does | Needed? |
+|---|---|---|
+| Your language model | Writes the reply: recipes, summaries, code | Yours to choose. KeptDB never calls it |
+| KeptDB's embedding model, 30 MB | Matches a question to stored words when the wording differs | Optional. See below |
+| KeptDB's reading model, 830 MB | Turns free text into facts automatically | Optional and off unless asked for. About one fact in six is wrong |
+
+## Do I need a model inside KeptDB?
+
+No. Everything on this page so far runs with nothing downloaded.
+
+There is one optional add-on worth knowing: a small embedding model (30 MB, downloaded once, runs on the CPU). It does one thing, which is matching by meaning when the words differ.
 
 | | Without a model | With `model="minishlab/potion-base-8M"` |
 |---|---|---|
@@ -160,13 +194,49 @@ There is one optional add-on: a small embedding model (30 MB, downloaded once, r
 | `ask` when the question uses the attribute's name or a stored value ("Is Maya vegan now?") | Yes | Same |
 | `ask` with a different wording ("What does Maya eat?" for `diet`) | After `teach("eat", "diet")` | Yes, untaught |
 | `find` in notes | By the words in the note | Also by meaning |
-| `suggest`, facts read from files, notes linked to files, hooks | Yes | Same |
+| `context`, `suggest`, facts read from files, notes linked to files, hooks | Yes | Same |
 
-Start without it. Add it when people ask in words you cannot predict:
+Start without it. Adding it later is one argument, and notes saved earlier are searchable by meaning straight away:
 
 ```python
 memory = Memory("memory.db", model="minishlab/potion-base-8M")
 ```
+
+### When the model is worth it
+
+The same data, opened both ways:
+
+```python
+memory.set("Maya", "diet", "vegan", since="2026-03-02", source="Maya, in chat")
+memory.save("handbook", "Office hours are 9 to 5.\n\n"
+                        "Lunch is served at noon in the canteen.\n\n"
+                        "Refunds are paid within 14 days of a return.\n\n"
+                        "The wifi password is changed on the first Monday of each month.")
+```
+
+| You call | Without a model | With the model |
+|---|---|---|
+| `ask("What is Maya's diet?")` | Maya's diet is vegan, since 2026-03-02 | The same |
+| `ask("What does Maya eat?")` | Not recorded as a fact about Maya. Known about Maya: diet. | Maya's diet is vegan, since 2026-03-02 |
+| `find("refunds")` | Refunds are paid within 14 days of a return. | The same |
+| `find("when does the office open")` | The wifi password is changed... (wrong: it only shares small words) | Office hours are 9 to 5. |
+| `find("how long until I get my money back")` | The refunds passage, marked `weak_match`: a guess | The refunds passage, marked `found` |
+
+The pattern: when the question uses the words that are stored, a model changes nothing. When it uses other words ("eat" for diet, "open" for office hours), the model is what finds the answer.
+
+**Use the model when:**
+
+- You save notes or documents and people search them in their own words. This is where it helps most.
+- Users type free questions and you cannot know their wording ahead of time.
+- A coding agent should be reminded of a note that fits the task, not only one that shares its words.
+
+**Skip it when:**
+
+- You only save and read facts (`set`, `get`, `history`), or your own code writes the questions.
+- A handful of wordings cover your users: `teach("eat", "diet")` fixes one for good, with no model.
+- Every megabyte or millisecond counts: the model adds 30 MB on disk and about 60 ms to start-up.
+
+It is a small model, not a mind. "Where is Maya based?" is still not matched to `city` with it; teach that one.
 
 The **[tutorial](docs/TUTORIAL.md)** builds a complete assistant from these calls in eight steps.
 

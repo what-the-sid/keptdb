@@ -88,6 +88,15 @@ test('documents keep versions and can be searched and forgotten', () => {
   assert.equal(again.grep('lunch').status, 'not_recorded')
 })
 
+test('context gathers what is known about the subject of a request', () => {
+  const memory = new Memory(join(folder, 'context.db'))
+  memory.set('Maya', 'diet', 'vegan')
+  memory.add('Maya', 'allergy', 'peanuts')
+  memory.set('Arjun', 'diet', 'omnivore')
+  assert.equal(memory.context('Help me find recipes based on Maya'), 'Known about Maya:\n- allergy: peanuts\n- diet: vegan')
+  assert.equal(memory.context('Help me find recipes based on Priya'), '')
+})
+
 test('suggested questions are ones the store answers', () => {
   const memory = new Memory(join(folder, 'suggest.db'))
   memory.set('Maya', 'diet', 'vegan')

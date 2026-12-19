@@ -30,6 +30,7 @@ No model is needed for any of this, or for `ask` below.
 | `history(subject, attribute)` | Every value, with the dates it held |
 | `ask(question)` | A plain question answered from the facts: `.answer`, `.yes`, `.values`, `.status` |
 | `answer.ask(question)` | A follow-up that keeps the subject and attribute: `answer.ask('and in February?')` |
+| `context(request)` | For a request your language model will answer ("Help me find recipes for Maya"): everything known about the subject it names, and the notes that fit, as text for the prompt |
 | `suggest(about)` | Questions the store can answer, narrowed by a subject or by what has been typed. `answer.suggest()` gives others about the same subject |
 | `teach(wording, attribute)` | Teach `ask` a wording: `teach('eat', 'diet')`. `wordings()` lists them, `unteach` removes one |
 | `set(..., { readFrom: 'src/config.ts' })` | A fact that a file states. It is read from the file before every answer; `probes()` lists them |
@@ -56,14 +57,67 @@ holds several; `remove` ends a value. Both take `{ since, source, trust }`. A
 less trusted source cannot replace a more trusted one: its value is held, and
 `fact(...)` reports `conflicting`.
 
-Search matches the words in a note. An optional embedding model adds matching
-by meaning, for `find` and for untaught wordings in `ask`:
+## With your language model
+
+KeptDB does not write replies; your language model does. `context` gives it
+what is known first:
 
 ```js
-const memory = new Memory('memory.db', { model: 'minishlab/potion-base-8M' }) // 30 MB, downloaded once
-memory.save('handbook', 'Office hours are 9 to 5.\n\nLunch is at noon.')
-memory.find('when does the office open')
+const request = 'Help me find recipes based on Maya'
+const known = memory.context(request)
+// Known about maya:
+// - allergy: peanuts
+// - city: Pune
+// - diet: vegan
+
+const reply = await yourModel(known + '\n\nUser: ' + request)
 ```
+
+It returns `''` when nothing is stored about the request, and needs no model.
+
+## When to add the model
+
+Nothing above needs a model. One optional embedding model (30 MB, downloaded
+once, runs on the CPU) adds matching by meaning:
+
+```js
+const memory = new Memory('memory.db', { model: 'minishlab/potion-base-8M' })
+```
+
+The same data, opened both ways:
+
+```js
+memory.set('maya', 'diet', 'vegan', { since: '2026-03-02' })
+memory.save('handbook', 'Office hours are 9 to 5.\n\nLunch is served at noon in the canteen.\n\nRefunds are paid within 14 days of a return.')
+
+memory.find('when does the office open')[0]
+// without a model: 'Office hours are 9 to 5.'   the words "office" and "hours" are close enough here
+// with the model:  'Office hours are 9 to 5.'
+
+memory.ask('What does maya eat?').answer
+// without a model: "Not recorded as a fact about maya. Known about maya: diet."
+// with the model:  "maya's diet is vegan, since 2026-03-02."
+```
+
+When the question uses the words that are stored, a model changes nothing.
+When it uses other words ("eat" for diet), the model is what finds the answer.
+Search over notes gains the most as the notes grow: on a 24-passage handbook,
+reworded questions found the right passage first 8 times in 12 with the model
+and 0 in 12 with keyword search.
+
+**Use the model when:**
+
+- You save notes or documents and people search them in their own words. This is where it helps most.
+- Users type free questions and you cannot know their wording ahead of time.
+- A coding agent should be reminded of a note that fits the task, not only one that shares its words.
+
+**Skip it when:**
+
+- You only save and read facts (`set`, `get`, `history`), or your own code writes the questions.
+- A handful of wordings cover your users: `teach("eat", "diet")` fixes one for good, with no model.
+- Every megabyte or millisecond counts: the model adds 30 MB on disk and about 60 ms to start-up.
+
+It is a small model, not a mind. "Where is Maya based?" is still not matched to `city` with it; teach that one.
 
 For every detail (source, dispute, reason) use the ten agent tools, which
 are also methods:

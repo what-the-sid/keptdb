@@ -126,6 +126,11 @@ class Memory {
   }
 
   /** Every taught wording, as { wording: attribute }. */
+  /** What is stored that bears on a request, as text for a language model's prompt. '' when nothing is known. */
+  context(request, { maxChars = 1600, now } = {}) {
+    return this.call('context', { message: request, max_chars: maxChars, now })
+  }
+
   /** Questions the store can answer, newest facts first. about: a subject, or the words typed so far. */
   suggest(about = '', { limit = 5, after } = {}) {
     const skip = after && after.subject && after.attribute ? { subject: after.subject, attribute: after.attribute } : undefined

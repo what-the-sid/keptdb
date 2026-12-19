@@ -51,6 +51,21 @@ def check_facts(folder):
         raise AssertionError("an unknown attribute was accepted")
 
 
+def check_context(folder):
+    memory = Memory(os.path.join(folder, "context.db"))
+    memory.set("Maya", "diet", "vegan", source="Maya, in chat")
+    memory.add("Maya", "allergy", "peanuts")
+    memory.add("Maya", "allergy", "shellfish")
+    memory.set("Maya", "diet", "keto", trust="agent", source="a guess")
+    memory.set("Arjun", "diet", "omnivore")
+    memory.save("maya/notes", "Maya cooks for four people on Sundays.\n\nShe runs on Tuesdays.")
+    text = memory.context("Help me find recipes based on Maya")
+    assert text.startswith("Known about Maya:\n- allergy: peanuts, shellfish\n- diet: vegan\n- Unconfirmed, do not rely on it: diet keto (a guess)\nNotes:\n- Note maya/notes: Maya cooks for four people on Sundays."), text
+    assert "Arjun" not in text and "omnivore" not in text
+    assert memory.context("Help me find recipes based on Priya") == ""
+    assert len(memory.context("Help me find recipes based on Maya", max_chars=60)) <= 60
+
+
 def check_suggest(folder):
     memory = Memory(os.path.join(folder, "suggest.db"))
     memory.set("Maya", "diet", "vegan")
@@ -203,6 +218,7 @@ if __name__ == "__main__":
         check_file_links(folder)
         check_read_from(os.path.join(folder, "probes"))
         check_suggest(folder)
+        check_context(folder)
         check_documents(folder)
         model = os.environ.get("KEPTDB_TEST_MODEL")
         if model:

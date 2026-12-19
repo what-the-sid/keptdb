@@ -4,7 +4,7 @@ Status: the mobile interface is written and tested on macOS through Swift.
 It has **not** been built for or run on an iPhone or an Android device yet.
 What is measured and what is not is listed at the end.
 
-Not in the Swift and Kotlin interface yet: `ask`, `teach`, `suggest`, notes linked to files, and facts read from files. These exist in Python, Node.js, the command line and the agent server.
+Not in the Swift and Kotlin interface yet: `ask`, `context`, `teach`, `suggest`, notes linked to files, and facts read from files. These exist in Python, Node.js, the command line and the agent server.
 
 ## What an app gets
 

@@ -85,7 +85,7 @@ memory.find("how long should a recipe take", limit=1)
 # ['Maya cooks for four people on Sundays and likes meals that take under 40 minutes.']
 ```
 
-The question shares no keyword with the note it found. That is the optional embedding model at work: open the file with `Memory("assistant.db", model="minishlab/potion-base-8M")` (30 MB, downloaded once). Without it, `find` matches the words in the note, so "meals under 40 minutes" finds the same passage. Saving under the same name again stores a new version and keeps the old one.
+The question shares no keyword with the note it found. That is the optional embedding model at work: open the file with `Memory("assistant.db", model="minishlab/potion-base-8M")` (30 MB, downloaded once). Without it, `find` matches the words in the note: "meals under 40 minutes" finds the same passage, but "how long should a recipe take" returns the half-marathon passage, which is wrong. That gap is the reason to add the model once you keep notes. Saving under the same name again stores a new version and keeps the old one.
 
 **8. Ask in plain words.** You do not have to know the attribute's name. `ask` reads the question, and an answer can be asked a follow-up.
 
@@ -102,7 +102,21 @@ memory.suggest("maya c")  # ["What is maya's city?"]   for a search box, as some
 
 *Why it matters:* a person, or the model, can question the memory directly, and `suggest` only offers questions that have an answer. No model is used for any of this.
 
-**9. Build the prompt.** When Maya asks "Suggest a dinner for Sunday", the assistant sends the model this, and nothing stale:
+**9. Build the prompt.** "Suggest a dinner for maya" is not a lookup: a language model has to write the reply. KeptDB's part is to hand that model what is true. One call does it:
+
+```python
+memory.context("Suggest a dinner for maya")
+# Known about maya:
+# - allergy: peanuts, shellfish
+# - city: Bengaluru
+# - diet: vegan
+# - Unconfirmed, do not rely on it: diet keto (guessed from a recipe she opened)
+# Notes:
+# - Note maya/notes: Maya cooks for four people on Sundays and likes meals that take under 40 minutes.
+# ...
+```
+
+Or build it yourself from `get` and `find`, as the example script does. When Maya asks "Suggest a dinner for Sunday", the assistant sends the model this, and nothing stale:
 
 ```text
 Diet: vegan

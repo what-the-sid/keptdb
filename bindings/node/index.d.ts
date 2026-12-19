@@ -29,6 +29,8 @@ export class Memory {
   teach(wording: string, attribute: string, options?: { source?: string }): string
   unteach(wording: string): boolean
   /** Questions the store can answer. about: a subject, or the words typed so far. An answer from ask also has suggest(). */
+  /** What is stored that bears on a request ("Help me find recipes for Maya"), as text for a language model's prompt. */
+  context(request: string, options?: { maxChars?: number; now?: When }): string
   suggest(about?: string, options?: { limit?: number; after?: unknown }): string[]
   wordings(): Record<string, string>
   ask(question: string, options?: { now?: When; means?: string; after?: unknown }): { ask(question: string, options?: { now?: When }): any; suggest(limit?: number): string[]; also_ask: string[]; answer: string; status: string; yes: boolean | null; values: string[]; subject: string | null; attribute: string | null; via: string; facts: Reply[]; held: Reply[]; passages: string[] }

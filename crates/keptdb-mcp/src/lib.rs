@@ -265,6 +265,10 @@ impl Tools {
                 keptdb_core::Checked::Changed { from, to, held } => Some(json!({ "subject": r.subject, "attribute": r.attribute, "file": r.path, "was": from, "now": to, "held": held })),
                 _ => None,
             }).collect::<Vec<_>>())),
+            "context" => {
+                let chars = args.get("max_chars").and_then(Value::as_u64).map_or(keptdb_search::BRIEF_CHARS, |n| n as usize);
+                Ok(json!(self.engine.context(text(args, "message")?, chars, time(args, "now")?.unwrap_or_else(now_ms)).map_err(err)?))
+            }
             "suggest" => {
                 let limit = args.get("limit").and_then(Value::as_u64).map_or(keptdb_search::SUGGESTIONS, |n| n as usize);
                 let after = args.get("after").and_then(|a| Some((a.get("subject")?.as_str()?, a.get("attribute")?.as_str()?)));

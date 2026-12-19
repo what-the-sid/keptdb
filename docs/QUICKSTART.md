@@ -136,10 +136,50 @@ Maya's diet is vegan, since 2026-03-02 (Maya, in chat). On hold, not believed: k
 ```
 
 `keptdb memory.db wordings` lists what was taught, and `unteach` removes one.
-An optional 30 MB model makes `ask` understand untaught wordings too: install
-with `--features model2vec` and add `--model minishlab/potion-base-8M`.
+### When a model helps
 
-## 9. See what can be asked
+Everything so far used no model. One optional 30 MB model makes `ask`
+understand wordings nobody taught it. Install with it once:
+
+```bash
+cargo install --path crates/keptdb-cli --features model2vec
+```
+
+Then add `--model` to a command. The same question, both ways, before any
+teaching:
+
+```console
+$ keptdb memory.db ask "What does Maya eat?"
+Not recorded as a fact about Maya. Known about Maya: diet.
+
+$ keptdb memory.db ask "What does Maya eat?" --model minishlab/potion-base-8M
+Maya's diet is vegan, since 2026-03-02 (Maya, in chat).
+```
+
+Use it when people will ask in words you cannot predict, or when you store
+notes and want them found by meaning. If a few wordings cover your case,
+`teach` does the job with no model.
+
+## 9. Gather what is known for a request
+
+Some requests are not lookups. "Help me find recipes based on Maya" needs a
+language model to write the reply. `context` prints what that model should
+be told first:
+
+```console
+$ keptdb memory.db context Help me find recipes based on Maya
+Known about Maya:
+- allergy: peanuts
+- diet: vegan
+- Unconfirmed, do not rely on it: diet keto (she opened a keto recipe)
+Notes:
+- Note maya/notes: Maya cooks for four people on Sundays and likes meals that take under 40 minutes.
+```
+
+Put that text in front of the request in your prompt. It prints nothing when
+nothing is stored about the request.
+
+## 10. See what can be asked
 
 `suggest` lists questions the store can answer. Give it what someone has
 typed so far and it narrows them.
@@ -156,7 +196,7 @@ Each question is checked with `ask` before it is listed, so none comes back
 "not recorded". The wording follows the attribute's name, so a name like
 `city` reads better than `lives_in`.
 
-## 10. Keep a fact in step with a file
+## 11. Keep a fact in step with a file
 
 Some facts are copies of what a file says. Point the fact at the file, and it
 is read from there before every answer.

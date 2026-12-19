@@ -103,6 +103,8 @@ Before any read, probes whose file changed are run again:
 
 What a pattern read is cached in `probe_seen` by path, pattern and content hash. An unchanged file costs one hash and no parsing; a version seen before, such as the other branch, costs one lookup.
 
+**Context.** `context` takes a request that is not a lookup, finds the subject it names with the same step `ask` uses, and returns every current fact about that subject, any claim on hold against them, and the notes that search is confident of or that name the subject. It is text for a language model's prompt; KeptDB never calls a language model itself.
+
 **Hooks.** `brief` prints current facts, disputes, unchecked probes and note names within a character budget. `recall` takes one message, answers it with `ask` and, when a model is loaded, the closest note above a threshold; it prints nothing unless confident. Both exit silently on any error.
 
 ## Reading text for facts
@@ -163,7 +165,7 @@ This is an internal test set, not a public benchmark. The check is
 
 ## Build and test
 
-`cargo test --workspace` runs 128 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
+`cargo test --workspace` runs 129 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
 
 ```bash
 cargo test
