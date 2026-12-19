@@ -90,6 +90,15 @@ class Memory {
       .map(f => ({ value: f.value, since: f.valid_from, until: f.valid_to, source: f.source, trust: f.trust }))
   }
 
+  /**
+   * Answer a question in plain words from what is stored. Returns
+   * { answer, status, yes, values, subject, attribute, via, facts, held, passages }.
+   * No language model is used; when it cannot tell what is asked it says so.
+   */
+  ask(question, { now } = {}) {
+    return this.call('ask', { question, now })
+  }
+
   /** In plain words: what is believed, since when, on whose word, and which claims were not believed. */
   why(subject, attribute) {
     if (this.many(attribute) === undefined) return 'nothing recorded'

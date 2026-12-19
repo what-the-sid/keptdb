@@ -24,7 +24,24 @@ import json
 
 from ._keptdb import Native, __version__
 
-__all__ = ["Memory", "__version__"]
+__all__ = ["Answer", "Memory", "__version__"]
+
+
+class Answer(str):
+    """The answer to `Memory.ask`: text, with the details as attributes."""
+
+    def __new__(cls, reply):
+        answer = super().__new__(cls, reply["answer"])
+        answer.status = reply["status"]
+        answer.yes = reply["yes"]
+        answer.values = reply["values"]
+        answer.subject = reply["subject"]
+        answer.attribute = reply["attribute"]
+        answer.via = reply["via"]
+        answer.facts = reply["facts"]
+        answer.held = reply["held"]
+        answer.passages = reply["passages"]
+        return answer
 
 
 class Memory:
@@ -123,6 +140,23 @@ class Memory:
         facts = self._call("timeline", subject=subject, attribute=attribute).get("history", [])
         return [{"value": f["value"], "since": f["valid_from"], "until": f["valid_to"],
                  "source": f["source"], "trust": f["trust"]} for f in facts if not f["held"]]
+
+    def ask(self, question, *, now=None):
+        """Answer a question in plain words from what is stored.
+
+            memory.ask("is maya vegan now?")
+            # 'Yes. Maya's diet is vegan, since 2026-03-02 (Maya, in chat).'
+
+        The result is the answer as text, and also carries: status ("found",
+        "not_recorded", "conflicting", "weak_match", "unclear"), yes (True,
+        False or None), values, subject, attribute, facts and passages.
+
+        No language model is used. It handles a direct question about one
+        subject and one thing about it, with an optional date ("in February",
+        "on 2026-02-15", "last year"). When it cannot tell what is asked it
+        says so instead of guessing. now: a date to treat as today.
+        """
+        return Answer(self._call("ask", question=question, now=now))
 
     def why(self, subject, attribute):
         """In plain words: what is believed, since when, on whose word, and

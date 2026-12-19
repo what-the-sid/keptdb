@@ -1,56 +1,43 @@
 # KeptDB
 
-**Memory for AI apps that decides what is still true.**
-
-Saving what an assistant learns is easy; any database does that. The hard part is that an assistant learns things in a mess: out of order, from sources that disagree, mixed in with its own guesses. Something has to decide what to believe. KeptDB is that something.
-
-Here are four things an assistant learns about Maya, in the order they arrive:
+**Memory for AI apps. Tell it things, ask it questions, and it knows what is still true.**
 
 ```python
 from keptdb import Memory
 
-memory = Memory("memory.db")                 # one file, no server
+memory = Memory("memory.db", model="minishlab/potion-base-8M")   # one file, no server
 
-# January. Maya says she is vegetarian.
-memory.set("maya", "diet", "vegetarian",  since="2026-01-10", source="Maya, in chat")
-
-# March. Maya says she has gone vegan.
-memory.set("maya", "diet", "vegan",       since="2026-03-02", source="Maya, in chat")
-
-# April. Maya mentions that back in February she ate fish for a while.
-memory.set("maya", "diet", "pescatarian", since="2026-02-01", source="Maya, in chat")
-
-# April. She opens a keto recipe, and the model concludes she is on a keto diet.
-memory.set("maya", "diet", "keto",        since="2026-04-01", source="she opened a keto recipe",
-           trust="agent")
+# What your assistant learns about Maya, in the order it arrives:
+memory.set("Maya", "diet", "vegetarian",  since="2026-01-10", source="Maya, in chat")
+memory.set("Maya", "diet", "vegan",       since="2026-03-02", source="Maya, in chat")
+memory.set("Maya", "diet", "pescatarian", since="2026-02-01", source="Maya, in chat")   # late news about February
+memory.set("Maya", "diet", "keto",        since="2026-04-01", source="she opened a keto recipe",
+           trust="agent")                                                               # the model's guess
 ```
 
-Now ask: **what does Maya eat?**
-
-| | Answer | Why |
-|---|---|---|
-| A database table, newest row wins | **keto** | The model's guess was written last |
-| Text search over the chat history | all four | Every sentence matches; the model has to pick |
-| **KeptDB** | **vegan** | See below |
+Now ask, in plain words:
 
 ```python
-memory.get("maya", "diet")
-# 'vegan'
+memory.ask("Is Maya vegan now?")
+# Yes. Maya's diet is vegan, since 2026-03-02 (Maya, in chat).
+# On hold, not believed: keto (she opened a keto recipe).
 
-memory.history("maya", "diet")
-# vegetarian    2026-01-10 → 2026-02-01
-# pescatarian   2026-02-01 → 2026-03-02     late news, filed where it belongs
-# vegan         2026-03-02 → still true
+memory.ask("What did Maya eat in February?")
+# Maya's diet was pescatarian, from 2026-02-01 to 2026-03-02 (Maya, in chat).
 
-print(memory.why("maya", "diet"))
-# vegan: since 2026-03-02, from user (Maya, in chat)
-# not believed: keto, from agent (she opened a keto recipe): lower trust than the fact it disputes
-
-memory.get("maya", "employer")
-# None      nobody said, so it does not guess
+memory.ask("Where does Maya work?")
+# Not recorded as a fact about Maya. Known about Maya: diet.
 ```
 
-Nothing was thrown away. The guess is on record as a guess, the February detail is in February, and every answer can say where it came from.
+No query language, and no language model behind `ask`: answers come back in a fraction of a millisecond, from one file inside your app, offline.
+
+Look at what it had to get right. The last thing written was a guess ("keto"), and it did not win. The February detail arrived in April, and it was filed in February. Nobody mentioned where Maya works, and it said so instead of inventing an answer.
+
+| The same four messages, in | "What does Maya eat?" |
+|---|---|
+| A database table, newest row wins | **keto**, the model's guess |
+| Text search over the chat history | all four sentences; the model has to pick |
+| **KeptDB** | **vegan**, with the reason |
 
 ## Could I build this on a plain database?
 
@@ -62,6 +49,7 @@ Yes. KeptDB is built on SQLite, and none of this is magic. It is the part you wo
 | What happens when news about the past arrives late | It is placed by the date it was true, not the date it was written |
 | What happens when sources disagree | A weaker source (`agent`, `web`) cannot replace a stronger one (`user`, `document`, `tool`); its claim is held until someone settles it |
 | A record of why each value is believed, and a way to take a write back | Every write is logged with its source and the rule applied; any write can be undone |
+| Turning a plain question into the right lookup | `ask` finds the subject, the attribute and the date in the question, with no language model |
 | A way for a model to know that something is not known | Lookups return `found`, `not_recorded` or `conflicting` |
 | Search over notes and documents, by meaning, with versions | Built in, in the same file, with no vector database |
 | Tools so an AI agent can use all of it | A ready server for Claude Code, Cursor and other MCP clients |
@@ -72,29 +60,58 @@ It is a library, like SQLite: one file inside your app. No server, no GPU, no AP
 
 ## The calls
 
+**`ask`** answers a question in plain words. It works out who the question is about, what is being asked, and which date is meant, then reads the answer from the facts. The result is text, with the details attached:
+
+```python
+answer = memory.ask("Is Maya vegan now?")
+
+answer.yes       # True
+answer.values    # ['vegan']
+answer.status    # 'conflicting'   because a guess is on hold against it
+```
+
+It understands "now", "in February", "on 2026-02-15", "last year", yes-or-no questions, and rewordings such as "eat" for diet. If it cannot tell what you mean, it says what it does know instead of guessing. It answers direct questions about one thing; it does not reason across several facts.
+
+**`get`, `history` and `why`** are the exact versions, for code:
+
+```python
+memory.get("Maya", "diet")                   # 'vegan'
+memory.get("Maya", "diet", at="2026-02-15")  # 'pescatarian'
+memory.get("Maya", "employer")               # None
+
+memory.history("Maya", "diet")
+# vegetarian    2026-01-10 → 2026-02-01
+# pescatarian   2026-02-01 → 2026-03-02
+# vegan         2026-03-02 → still true
+
+print(memory.why("Maya", "diet"))
+# vegan: since 2026-03-02, from user (Maya, in chat)
+# not believed: keto, from agent (she opened a keto recipe): lower trust than the fact it disputes
+```
+
+
 **`set` and `add`.** Some things have one value at a time and some have several. You say which by the call you use.
 
 ```python
-memory.set("maya", "city", "Bengaluru")      # one at a time: a new value replaces it
-memory.add("maya", "allergy", "peanuts")     # several: a new value joins the list
-memory.add("maya", "allergy", "shellfish")
+memory.set("Maya", "city", "Bengaluru")      # one at a time: a new value replaces it
+memory.add("Maya", "allergy", "peanuts")     # several: a new value joins the list
+memory.add("Maya", "allergy", "shellfish")
 
-memory.get("maya", "allergy")                # ['peanuts', 'shellfish']
-memory.get("maya", "diet", at="2026-02-15")  # 'pescatarian'   any date in the past
+memory.get("Maya", "allergy")                # ['peanuts', 'shellfish']
 ```
 
 Both take `since` (when it became true), `source`, and `trust`: `user`, `document`, `tool`, `web` or `agent`.
 
-**`save` and `find`.** For everything that is not a fact: notes and documents, found by meaning and not only by matching words.
+**`save` and `find`.** For everything that is not a fact: notes and documents, found by meaning and not only by matching words. `ask` looks here too when no fact fits.
 
 ```python
-memory = Memory("memory.db", model="minishlab/potion-base-8M")   # optional 30 MB model
-
 memory.save("maya/notes", "Maya cooks for four on Sundays and likes meals under 40 minutes.")
 
 memory.find("how long should a recipe take")
 # ['Maya cooks for four on Sundays and likes meals under 40 minutes.']
 ```
+
+The model in `Memory(..., model=...)` is optional: 30 MB, downloaded once. It is what lets `ask` and `find` understand different wording; without it they match words.
 
 The **[tutorial](docs/TUTORIAL.md)** builds a complete assistant from these calls in eight steps.
 
@@ -160,6 +177,15 @@ cargo install --git https://github.com/what-the-sid/keptdb keptdb-cli
 ## Does it work? The numbers
 
 Measured on an Apple M3 Pro. Run `sh bench/run.sh` to reproduce them.
+
+| Plain questions with `ask`, 61 questions over four subjects and some notes | |
+|---|---|
+| Answered correctly | 53 |
+| Answered wrongly | 0 |
+| Declined ("not recorded" or "closest note") when an answer existed | 8 |
+| Time per question | 0.1 ms |
+
+The 8 it declined were rewordings too far from the stored names, such as "who is Arjun's boss?" for an attribute called `manager`. The matching thresholds were tuned on this same set, so treat it as a demonstration, not a benchmark.
 
 | Question | Keyword search | KeptDB |
 |---|---|---|

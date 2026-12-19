@@ -4,6 +4,7 @@
 //! embedder. Search is adaptive: keyword search runs first, and the embedder
 //! runs only when no passage contains every word of the query.
 
+mod ask;
 mod attributes;
 #[cfg(feature = "download")]
 pub mod download;
@@ -13,6 +14,7 @@ mod vectors;
 #[cfg(any(feature = "model2vec", feature = "model2vec-local"))]
 pub use embed::Model2Vec;
 pub use embed::{Embedder, HashEmbedder};
+pub use ask::{AskStatus, Asked, Via, ASK_BY_MEANING, ASK_MARGIN};
 pub use attributes::similar_attributes;
 pub use vectors::VectorIndex;
 

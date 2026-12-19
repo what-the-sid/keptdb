@@ -236,6 +236,31 @@ impl Tools {
                 let ended = self.engine.store.retract(subject, attribute, value, at).map_err(err)?;
                 Ok(json!({ "ended": ended }))
             }
+            "ask" => {
+                let asked = self.engine.ask(text(args, "question")?, time(args, "now")?.unwrap_or_else(now_ms)).map_err(err)?;
+                let status = match asked.status {
+                    keptdb_search::AskStatus::Found => "found",
+                    keptdb_search::AskStatus::NotRecorded => "not_recorded",
+                    keptdb_search::AskStatus::Conflicting => "conflicting",
+                    keptdb_search::AskStatus::WeakMatch => "weak_match",
+                    keptdb_search::AskStatus::Unclear => "unclear",
+                };
+                let via = match asked.via {
+                    keptdb_search::Via::Name => "name",
+                    keptdb_search::Via::Value => "value",
+                    keptdb_search::Via::Description => "description",
+                    keptdb_search::Via::Meaning => "meaning",
+                    keptdb_search::Via::Search => "search",
+                    keptdb_search::Via::Nothing => "nothing",
+                };
+                Ok(json!({
+                    "status": status, "answer": asked.answer, "yes": asked.yes, "subject": asked.subject,
+                    "attribute": asked.attribute, "values": asked.values, "via": via,
+                    "facts": asked.facts.iter().map(fact_json).collect::<Vec<_>>(),
+                    "held": asked.held.iter().map(fact_json).collect::<Vec<_>>(),
+                    "passages": asked.passages.iter().map(|p| p.text.clone()).collect::<Vec<_>>(),
+                }))
+            }
             _ => self.call(name, args),
         }
     }

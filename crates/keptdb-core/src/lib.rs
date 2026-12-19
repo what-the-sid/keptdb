@@ -554,6 +554,11 @@ impl Store {
         self.query("subject_key = ?1 AND attribute = ?2", params![resolve_key(&self.conn, subject)?, attribute])
     }
 
+    /// Every fact recorded about a subject, past, present and held.
+    pub fn about(&self, subject: &str) -> Result<Vec<Fact>> {
+        self.query("subject_key = ?1", params![resolve_key(&self.conn, subject)?])
+    }
+
     pub fn get(&self, id: i64) -> Result<Fact> {
         self.query("id = ?1", params![id])?
             .pop()

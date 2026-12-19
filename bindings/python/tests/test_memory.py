@@ -70,6 +70,12 @@ def check_short_calls(folder):
         "Pune: since 2025-06-01, from user (no source given)",
         "not believed: Paris, from agent (a guess): lower trust than the fact it disputes"]
     assert memory.why("maya", "employer") == "nothing recorded"
+    asked = memory.ask("Is Maya in Pune now?")
+    assert asked.startswith("Yes. maya's city is Pune, since 2025-06-01") and asked.yes is True and asked.status == "conflicting"
+    assert memory.ask("What was maya's city in August 2024?").values == ["Kochi"]
+    assert memory.ask("What is maya's employer?").status in ("unclear", "not_recorded")
+    assert memory.ask("Does maya have a peanuts allergy?").yes is True
+    assert memory.ask("What was maya's city last year?", now="2025-03-01").values == ["Kochi"]
     # News about the past takes its place in the past.
     memory.set("maya", "city", "Goa", since="2024-09-01")
     assert memory.get("maya", "city") == "Pune" and memory.get("maya", "city", at="2025-01-01") == "Goa"
