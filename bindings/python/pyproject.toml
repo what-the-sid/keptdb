@@ -1,0 +1,21 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "keptdb"
+description = "An embedded memory store that knows what is still true, what changed, and what it does not know."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+keywords = ["memory", "agent", "embedded", "database", "llm"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database",
+]
+dynamic = ["version"]
+
+[tool.maturin]
+module-name = "keptdb._keptdb"
+python-source = "python"

@@ -1,0 +1,2 @@
+2000 writes in 8.22 s: 243 writes/s, 4.11 ms each
+2000 writes in 0.24 s: 8486 writes/s, 0.12 ms each

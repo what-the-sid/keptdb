@@ -1,0 +1,344 @@
+{
+ "attributes": {
+  "lives_in": {
+   "cardinality": "one",
+   "definition": "the city or place where the subject currently lives or is based",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "place"
+   ],
+   "nouns": [
+    "home city",
+    "home",
+    "address"
+   ]
+  },
+  "works_at": {
+   "cardinality": "one",
+   "definition": "the company or organisation that employs the subject",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "organization"
+   ],
+   "nouns": []
+  },
+  "job_title": {
+   "cardinality": "one",
+   "definition": "the subject's job title, role or seniority level",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "job title",
+    "title",
+    "role"
+   ]
+  },
+  "manager": {
+   "cardinality": "one",
+   "definition": "the person the subject reports to",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "person"
+   ],
+   "nouns": []
+  },
+  "birthday": {
+   "cardinality": "one",
+   "definition": "the subject's date of birth",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "date of birth",
+    "birthday"
+   ]
+  },
+  "phone_number": {
+   "cardinality": "one",
+   "definition": "the subject's phone number",
+   "subject": [
+    "organization",
+    "person",
+    "team"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "phone number",
+    "number",
+    "phone"
+   ]
+  },
+  "email": {
+   "cardinality": "one",
+   "definition": "the subject's email address",
+   "subject": [
+    "organization",
+    "person",
+    "team"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "email address",
+    "email"
+   ]
+  },
+  "spouse": {
+   "cardinality": "one",
+   "definition": "the person the subject is married to",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "person"
+   ],
+   "nouns": []
+  },
+  "diet": {
+   "cardinality": "one",
+   "definition": "the diet the subject follows, such as vegetarian or vegan",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "diet"
+   ]
+  },
+  "preferred_meeting_time": {
+   "cardinality": "one",
+   "definition": "the time of day the subject prefers for meetings",
+   "subject": [
+    "person",
+    "team"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": []
+  },
+  "favorite_food": {
+   "cardinality": "one",
+   "definition": "the food the subject likes best",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "favourite food",
+    "favorite food"
+   ]
+  },
+  "age": {
+   "cardinality": "one",
+   "definition": "the subject's age in years",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "age"
+   ]
+  },
+  "deadline": {
+   "cardinality": "one",
+   "definition": "the date a project, launch or task is due",
+   "subject": [
+    "organization",
+    "project",
+    "team"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "deadline",
+    "due date"
+   ]
+  },
+  "budget": {
+   "cardinality": "one",
+   "definition": "the amount of money allocated to a team or project",
+   "subject": [
+    "organization",
+    "project",
+    "team"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "budget"
+   ]
+  },
+  "office_location": {
+   "cardinality": "one",
+   "definition": "the city or office where a team or company is based",
+   "subject": [
+    "organization",
+    "team"
+   ],
+   "value": [
+    "place"
+   ],
+   "nouns": [
+    "office",
+    "headquarters",
+    "hq",
+    "location"
+   ]
+  },
+  "subscription_plan": {
+   "cardinality": "one",
+   "definition": "the pricing plan or tier a customer subscribes to",
+   "subject": [
+    "organization"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "subscription plan",
+    "subscription",
+    "plan",
+    "tier"
+   ]
+  },
+  "status": {
+   "cardinality": "one",
+   "definition": "the current state of a project, such as active or on hold",
+   "subject": [
+    "project"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "status"
+   ]
+  },
+  "owner": {
+   "cardinality": "one",
+   "definition": "the person responsible for a project",
+   "subject": [
+    "project"
+   ],
+   "value": [
+    "person"
+   ],
+   "nouns": []
+  },
+  "speaks_language": {
+   "cardinality": "many",
+   "definition": "a language the subject speaks",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": []
+  },
+  "allergic_to": {
+   "cardinality": "many",
+   "definition": "something the subject is allergic to",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": []
+  },
+  "has_pet": {
+   "cardinality": "many",
+   "definition": "a pet the subject has",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "pet"
+   ]
+  },
+  "hobby": {
+   "cardinality": "many",
+   "definition": "an activity the subject does for enjoyment",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": [
+    "hobbies",
+    "hobby"
+   ]
+  },
+  "studied_at": {
+   "cardinality": "many",
+   "definition": "a school or university the subject attended",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "organization"
+   ],
+   "nouns": []
+  },
+  "owns_vehicle": {
+   "cardinality": "many",
+   "definition": "a vehicle the subject owns or drives",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "other"
+   ],
+   "nouns": []
+  },
+  "member_of": {
+   "cardinality": "many",
+   "definition": "a club, group or committee the subject belongs to",
+   "subject": [
+    "person"
+   ],
+   "value": [
+    "organization",
+    "team"
+   ],
+   "nouns": []
+  }
+ },
+ "entity_types": {
+  "person": "a named person",
+  "organization": "a company, university or other organisation",
+  "team": "a team, department, club, group or committee",
+  "project": "a named project, launch or piece of work",
+  "place": "a city, country or other location"
+ }
+}

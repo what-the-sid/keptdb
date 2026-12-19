@@ -1,0 +1,20 @@
+   Compiling keptdb-core v0.1.0 (./crates/keptdb-core)
+   Compiling keptdb-extract v0.1.0 (./crates/keptdb-extract)
+    Finished `release` profile [optimized] target(s) in 2.72s
+     Running tests/passages.rs (target/release/build/keptdb-extract/a83062929dcf0497/out/passages-a83062929dcf0497)
+
+running 1 test
+model loaded in 1.4 s
+test messages_through_the_rust_pipeline has been running for over 60 seconds
+1883 ms per message
+control, expected facts taken from another message: facts found 0.0% (0/94)
+control, pronoun step left out: facts found 43.6% (41/94)
+gate 0.0: facts found 86.2% (81/94) | extracted correct 83.5% (81/97) | same key 75.8% (25/33) | final (toy rules) 83.1% (49/59) | final (store) 83.1% (49/59) | search baseline 59.3% (35/59) | wrong value on a real key 2
+gate 0.3: facts found 86.2% (81/94) | extracted correct 84.4% (81/96) | same key 75.8% (25/33) | final (toy rules) 83.1% (49/59) | final (store) 83.1% (49/59) | search baseline 59.3% (35/59) | wrong value on a real key 2
+gate 0.5: facts found 83.0% (78/94) | extracted correct 83.9% (78/93) | same key 72.7% (24/33) | final (toy rules) 79.7% (47/59) | final (store) 79.7% (47/59) | search baseline 59.3% (35/59) | wrong value on a real key 2
+gate 0.7: facts found 79.8% (75/94) | extracted correct 87.2% (75/86) | same key 66.7% (22/33) | final (toy rules) 76.3% (45/59) | final (store) 76.3% (45/59) | search baseline 59.3% (35/59) | wrong value on a real key 0
+gate 0.9: facts found 76.6% (72/94) | extracted correct 87.8% (72/82) | same key 63.6% (21/33) | final (toy rules) 74.6% (44/59) | final (store) 74.6% (44/59) | search baseline 59.3% (35/59) | wrong value on a real key 0
+test messages_through_the_rust_pipeline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 151.34s
+

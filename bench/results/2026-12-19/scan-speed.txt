@@ -1,0 +1,31 @@
+   Compiling serde_core v1.0.230
+   Compiling keptdb-search v0.1.0 (./crates/keptdb-search)
+   Compiling serde_json v1.0.157
+    Finished `release` profile [optimized] target(s) in 2.69s
+     Running unittests src/lib.rs (target/release/build/keptdb-search/21de8d7285424219/out/keptdb_search-21de8d7285424219)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/attributes.rs (target/release/build/keptdb-search/679237feecc1f9d0/out/attributes-679237feecc1f9d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/engine.rs (target/release/build/keptdb-search/3df498e0ac42f956/out/engine-3df498e0ac42f956)
+
+running 1 test
+1000000 vectors, 256 dimensions: 2.3 ms per query (scan + rescore of 200), 296 MB on disk
+1000000 vectors, 768 dimensions: 3.9 ms per query (scan + rescore of 200), 872 MB on disk
+test scan_speed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 9.09s
+
+     Running tests/quality.rs (target/release/build/keptdb-search/ea8937418ee03b2b/out/quality-ea8937418ee03b2b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

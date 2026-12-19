@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/keptdb-core", "crates/keptdb-cli", "crates/keptdb-search", "crates/keptdb-mcp", "crates/keptdb-extract"]
+# The language packages are built by their own tools (see bindings/).
+exclude = ["bindings"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.89"
+keywords = ["memory", "agent", "embedded", "database", "llm"]
+categories = ["database-implementations"]

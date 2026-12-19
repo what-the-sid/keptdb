@@ -1,0 +1,24 @@
+[package]
+name = "keptdb-extract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Reads text into facts for KeptDB: a small model proposes, fixed rules decide."
+
+[dependencies]
+keptdb-core = { version = "0.1.0", path = "../keptdb-core" }
+regex = "1"
+serde_json = "1"
+gliner2 = { version = "0.1.3", optional = true }
+anyhow = { version = "1", optional = true }
+candle-core = { version = "0.10.2", optional = true }
+
+[features]
+# The GLiNER2 extraction model, run in pure Rust.
+gliner = ["dep:gliner2", "dep:anyhow"]
+# On macOS, run the model's matrix maths through Apple's Accelerate framework.
+accelerate = ["gliner", "dep:candle-core", "candle-core/accelerate"]

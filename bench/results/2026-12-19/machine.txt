@@ -1,0 +1,5 @@
+date: 2026-12-19T09:47:57Z
+os: Darwin 27.0.0 arm64
+cpu: Apple M3 Pro
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+keptdb: version = "0.1.0"

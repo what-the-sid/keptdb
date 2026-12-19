@@ -1,0 +1,632 @@
+[
+ {
+  "first": "Asha lives in Kochi and works at Infosys. Her manager is Deepak.",
+  "first_facts": [
+   [
+    "Asha",
+    "lives_in",
+    "Kochi"
+   ],
+   [
+    "Asha",
+    "works_at",
+    "Infosys"
+   ],
+   [
+    "Asha",
+    "manager",
+    "Deepak"
+   ]
+  ],
+  "second": "Asha moved to Pune last month. She still works at Infosys, but she now reports to Meena.",
+  "second_facts": [
+   [
+    "Asha",
+    "lives_in",
+    "Pune"
+   ],
+   [
+    "Asha",
+    "works_at",
+    "Infosys"
+   ],
+   [
+    "Asha",
+    "manager",
+    "Meena"
+   ]
+  ]
+ },
+ {
+  "first": "Had a great call with Tomás today. He is a product designer at Figma and he lives in Lisbon.",
+  "first_facts": [
+   [
+    "Tomás",
+    "job_title",
+    "product designer"
+   ],
+   [
+    "Tomás",
+    "works_at",
+    "Figma"
+   ],
+   [
+    "Tomás",
+    "lives_in",
+    "Lisbon"
+   ]
+  ],
+  "second": "Tomás has left Figma. He joined Canva as a design lead.",
+  "second_facts": [
+   [
+    "Tomás",
+    "works_at",
+    "Canva"
+   ],
+   [
+    "Tomás",
+    "job_title",
+    "design lead"
+   ]
+  ]
+ },
+ {
+  "first": "Project Falcon is owned by Greta. Its deadline is 10 March and its status is active.",
+  "first_facts": [
+   [
+    "Project Falcon",
+    "owner",
+    "Greta"
+   ],
+   [
+    "Project Falcon",
+    "deadline",
+    "10 March"
+   ],
+   [
+    "Project Falcon",
+    "status",
+    "active"
+   ]
+  ],
+  "second": "Project Falcon slipped. The deadline is now 2 April, and Greta handed it over to Leo.",
+  "second_facts": [
+   [
+    "Project Falcon",
+    "deadline",
+    "2 April"
+   ],
+   [
+    "Project Falcon",
+    "owner",
+    "Leo"
+   ]
+  ]
+ },
+ {
+  "first": "The sales team has a budget of $200,000. Their office is in Austin.",
+  "first_facts": [
+   [
+    "sales team",
+    "budget",
+    "$200,000"
+   ],
+   [
+    "sales team",
+    "office_location",
+    "Austin"
+   ]
+  ],
+  "second": "The sales team's budget was cut to $150,000. They are relocating to Denver.",
+  "second_facts": [
+   [
+    "sales team",
+    "budget",
+    "$150,000"
+   ],
+   [
+    "sales team",
+    "office_location",
+    "Denver"
+   ]
+  ]
+ },
+ {
+  "first": "Yuki speaks Japanese and English. She is allergic to shellfish.",
+  "first_facts": [
+   [
+    "Yuki",
+    "speaks_language",
+    "Japanese"
+   ],
+   [
+    "Yuki",
+    "speaks_language",
+    "English"
+   ],
+   [
+    "Yuki",
+    "allergic_to",
+    "shellfish"
+   ]
+  ],
+  "second": "Yuki has been learning Spanish and now speaks it fluently. She also has a cat.",
+  "second_facts": [
+   [
+    "Yuki",
+    "speaks_language",
+    "Spanish"
+   ],
+   [
+    "Yuki",
+    "has_pet",
+    "cat"
+   ]
+  ]
+ },
+ {
+  "first": "Omar's phone number is 555-0142. His email is omar@example.com. He prefers meetings in the morning.",
+  "first_facts": [
+   [
+    "Omar",
+    "phone_number",
+    "555-0142"
+   ],
+   [
+    "Omar",
+    "email",
+    "omar@example.com"
+   ],
+   [
+    "Omar",
+    "preferred_meeting_time",
+    "morning"
+   ]
+  ],
+  "second": "Omar changed his number to 555-0199. He now prefers afternoon meetings.",
+  "second_facts": [
+   [
+    "Omar",
+    "phone_number",
+    "555-0199"
+   ],
+   [
+    "Omar",
+    "preferred_meeting_time",
+    "afternoon"
+   ]
+  ]
+ },
+ {
+  "first": "Lena and Marco both work at Siemens. Lena lives in Munich, and Marco lives in Milan.",
+  "first_facts": [
+   [
+    "Lena",
+    "works_at",
+    "Siemens"
+   ],
+   [
+    "Marco",
+    "works_at",
+    "Siemens"
+   ],
+   [
+    "Lena",
+    "lives_in",
+    "Munich"
+   ],
+   [
+    "Marco",
+    "lives_in",
+    "Milan"
+   ]
+  ],
+  "second": "Marco moved to Turin. Lena is still in Munich.",
+  "second_facts": [
+   [
+    "Marco",
+    "lives_in",
+    "Turin"
+   ],
+   [
+    "Lena",
+    "lives_in",
+    "Munich"
+   ]
+  ]
+ },
+ {
+  "first": "Thanks for the update! By the way, Priti's birthday is 14 August. She is vegetarian.",
+  "first_facts": [
+   [
+    "Priti",
+    "birthday",
+    "14 August"
+   ],
+   [
+    "Priti",
+    "diet",
+    "vegetarian"
+   ]
+  ],
+  "second": "Sounds good, talk soon. Priti has switched to a vegan diet.",
+  "second_facts": [
+   [
+    "Priti",
+    "diet",
+    "vegan"
+   ]
+  ]
+ },
+ {
+  "first": "Acme Corp is on the Starter plan. Their office is in Chicago.",
+  "first_facts": [
+   [
+    "Acme Corp",
+    "subscription_plan",
+    "Starter"
+   ],
+   [
+    "Acme Corp",
+    "office_location",
+    "Chicago"
+   ]
+  ],
+  "second": "Acme Corp upgraded to the Enterprise plan last week. It was a long negotiation.",
+  "second_facts": [
+   [
+    "Acme Corp",
+    "subscription_plan",
+    "Enterprise"
+   ]
+  ]
+ },
+ {
+  "first": "Ben is married to Clara. He is 34 and works at Shopify.",
+  "first_facts": [
+   [
+    "Ben",
+    "spouse",
+    "Clara"
+   ],
+   [
+    "Ben",
+    "age",
+    "34"
+   ],
+   [
+    "Ben",
+    "works_at",
+    "Shopify"
+   ]
+  ],
+  "second": "Ben turned 35 yesterday. He left Shopify and now works at Stripe.",
+  "second_facts": [
+   [
+    "Ben",
+    "age",
+    "35"
+   ],
+   [
+    "Ben",
+    "works_at",
+    "Stripe"
+   ]
+  ]
+ },
+ {
+  "first": "Farah studied at Oxford. She is a data scientist and her hobby is rock climbing.",
+  "first_facts": [
+   [
+    "Farah",
+    "studied_at",
+    "Oxford"
+   ],
+   [
+    "Farah",
+    "job_title",
+    "data scientist"
+   ],
+   [
+    "Farah",
+    "hobby",
+    "rock climbing"
+   ]
+  ],
+  "second": "Farah was promoted to senior data scientist. She has also taken up pottery.",
+  "second_facts": [
+   [
+    "Farah",
+    "job_title",
+    "senior data scientist"
+   ],
+   [
+    "Farah",
+    "hobby",
+    "pottery"
+   ]
+  ]
+ },
+ {
+  "first": "Project Nova's status is paused. The owner is Hiro and the budget is $40,000.",
+  "first_facts": [
+   [
+    "Project Nova",
+    "status",
+    "paused"
+   ],
+   [
+    "Project Nova",
+    "owner",
+    "Hiro"
+   ],
+   [
+    "Project Nova",
+    "budget",
+    "$40,000"
+   ]
+  ],
+  "second": "Project Nova is active again. Its budget was raised to $60,000.",
+  "second_facts": [
+   [
+    "Project Nova",
+    "status",
+    "active"
+   ],
+   [
+    "Project Nova",
+    "budget",
+    "$60,000"
+   ]
+  ]
+ },
+ {
+  "first": "Diego drives a Honda Civic. His favorite food is tacos, and he lives in Austin.",
+  "first_facts": [
+   [
+    "Diego",
+    "owns_vehicle",
+    "Honda Civic"
+   ],
+   [
+    "Diego",
+    "favorite_food",
+    "tacos"
+   ],
+   [
+    "Diego",
+    "lives_in",
+    "Austin"
+   ]
+  ],
+  "second": "Diego relocated to Seattle. He still drives the Honda Civic.",
+  "second_facts": [
+   [
+    "Diego",
+    "lives_in",
+    "Seattle"
+   ],
+   [
+    "Diego",
+    "owns_vehicle",
+    "Honda Civic"
+   ]
+  ]
+ },
+ {
+  "first": "Kwame reports to Ines. He is a backend engineer.",
+  "first_facts": [
+   [
+    "Kwame",
+    "manager",
+    "Ines"
+   ],
+   [
+    "Kwame",
+    "job_title",
+    "backend engineer"
+   ]
+  ],
+  "second": "Kwame now reports to Sofia. He was promoted to staff engineer.",
+  "second_facts": [
+   [
+    "Kwame",
+    "manager",
+    "Sofia"
+   ],
+   [
+    "Kwame",
+    "job_title",
+    "staff engineer"
+   ]
+  ]
+ },
+ {
+  "first": "The design team is based in Berlin. Its budget is $80,000.",
+  "first_facts": [
+   [
+    "design team",
+    "office_location",
+    "Berlin"
+   ],
+   [
+    "design team",
+    "budget",
+    "$80,000"
+   ]
+  ],
+  "second": "The design team moved to Hamburg. Nothing else changed.",
+  "second_facts": [
+   [
+    "design team",
+    "office_location",
+    "Hamburg"
+   ]
+  ]
+ },
+ {
+  "first": "Rosa is a member of the book club. She speaks Portuguese, and her email is rosa@example.com.",
+  "first_facts": [
+   [
+    "Rosa",
+    "member_of",
+    "book club"
+   ],
+   [
+    "Rosa",
+    "speaks_language",
+    "Portuguese"
+   ],
+   [
+    "Rosa",
+    "email",
+    "rosa@example.com"
+   ]
+  ],
+  "second": "Rosa also joined the running club. Her new email is rosa.m@example.org.",
+  "second_facts": [
+   [
+    "Rosa",
+    "member_of",
+    "running club"
+   ],
+   [
+    "Rosa",
+    "email",
+    "rosa.m@example.org"
+   ]
+  ]
+ },
+ {
+  "first": "Nikhil's manager is Anna, and Anna's manager is Pavel.",
+  "first_facts": [
+   [
+    "Nikhil",
+    "manager",
+    "Anna"
+   ],
+   [
+    "Anna",
+    "manager",
+    "Pavel"
+   ]
+  ],
+  "second": "Anna now reports to Jorge. Nikhil still reports to Anna.",
+  "second_facts": [
+   [
+    "Anna",
+    "manager",
+    "Jorge"
+   ],
+   [
+    "Nikhil",
+    "manager",
+    "Anna"
+   ]
+  ]
+ },
+ {
+  "first": "Mei has a dog and a parrot. She is allergic to peanuts.",
+  "first_facts": [
+   [
+    "Mei",
+    "has_pet",
+    "dog"
+   ],
+   [
+    "Mei",
+    "has_pet",
+    "parrot"
+   ],
+   [
+    "Mei",
+    "allergic_to",
+    "peanuts"
+   ]
+  ],
+  "second": "Mei is 29. She lives in Taipei and works at Asus.",
+  "second_facts": [
+   [
+    "Mei",
+    "age",
+    "29"
+   ],
+   [
+    "Mei",
+    "lives_in",
+    "Taipei"
+   ],
+   [
+    "Mei",
+    "works_at",
+    "Asus"
+   ]
+  ]
+ },
+ {
+  "first": "The Q4 launch is due on 15 November. Its owner is Tariq, and the status is on track.",
+  "first_facts": [
+   [
+    "Q4 launch",
+    "deadline",
+    "15 November"
+   ],
+   [
+    "Q4 launch",
+    "owner",
+    "Tariq"
+   ],
+   [
+    "Q4 launch",
+    "status",
+    "on track"
+   ]
+  ],
+  "second": "The Q4 launch was pushed to 1 December. It is now delayed.",
+  "second_facts": [
+   [
+    "Q4 launch",
+    "deadline",
+    "1 December"
+   ],
+   [
+    "Q4 launch",
+    "status",
+    "delayed"
+   ]
+  ]
+ },
+ {
+  "first": "Elif works at Turkish Airlines as a pilot. Her husband is Can.",
+  "first_facts": [
+   [
+    "Elif",
+    "works_at",
+    "Turkish Airlines"
+   ],
+   [
+    "Elif",
+    "job_title",
+    "pilot"
+   ],
+   [
+    "Elif",
+    "spouse",
+    "Can"
+   ]
+  ],
+  "second": "Elif's birthday is 3 May. She prefers meetings in the evening.",
+  "second_facts": [
+   [
+    "Elif",
+    "birthday",
+    "3 May"
+   ],
+   [
+    "Elif",
+    "preferred_meeting_time",
+    "evening"
+   ]
+  ]
+ }
+]

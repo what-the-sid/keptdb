@@ -1,0 +1,219 @@
+//! Search for KeptDB: vector segments, embedders and adaptive search.
+//!
+//! [`Engine`] wraps a [`keptdb_core::Store`] with a vector index and an
+//! embedder. Search is adaptive: keyword search runs first, and the embedder
+//! runs only when no passage contains every word of the query.
+
+mod attributes;
+mod embed;
+mod vectors;
+
+#[cfg(feature = "model2vec")]
+pub use embed::Model2Vec;
+pub use embed::{Embedder, HashEmbedder};
+pub use attributes::similar_attributes;
+pub use vectors::VectorIndex;
+
+use keptdb_core::{Match, PassageHit, Store, StoreOptions, Stored};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Keyword first; vectors only when keywords are not enough.
+    Auto,
+    Keyword,
+    Semantic,
+    /// Always run both and merge.
+    Hybrid,
+}
+
+/// Which retrieval actually ran for a query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Path_ {
+    Keyword,
+    Semantic,
+    Hybrid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchStatus {
+    Found,
+    /// Results exist, but none matched strongly. Treat them as leads, not answers.
+    WeakMatch,
+    /// Nothing relevant is stored.
+    NotRecorded,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchOptions {
+    pub limit: usize,
+    pub mode: Mode,
+    /// Stop adding results once their text exceeds this many characters.
+    /// About four characters make one token.
+    pub budget_chars: usize,
+    /// A semantic-only result set whose best similarity is below this is
+    /// reported as a weak match. The right value depends on the embedder.
+    pub weak_below: f32,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        SearchOptions { limit: 5, mode: Mode::Auto, budget_chars: 8_000, weak_below: 0.35 }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchResult {
+    pub status: SearchStatus,
+    pub path: Path_,
+    pub hits: Vec<PassageHit>,
+    /// True when more results were found than fitted in the limit or budget.
+    pub truncated: bool,
+    pub took: Duration,
+}
+
+pub struct Engine {
+    pub store: Store,
+    vectors: VectorIndex,
+    embedder: Box<dyn Embedder>,
+}
+
+/// Where the vector files for a database and embedder live.
+pub fn vector_dir(db: &Path, embedder: &str) -> PathBuf {
+    let mut dir = db.as_os_str().to_owned();
+    dir.push(".vectors");
+    PathBuf::from(dir).join(embedder)
+}
+
+impl Engine {
+    /// Open a database with an embedder, and embed any passages that do not
+    /// have vectors yet.
+    pub fn open(db: impl AsRef<Path>, embedder: Box<dyn Embedder>) -> Result<Engine> {
+        let store = Store::open(&db)?;
+        let vectors = VectorIndex::open(vector_dir(db.as_ref(), &embedder.name()), &embedder.name(), embedder.dim())?;
+        let mut engine = Engine { store, vectors, embedder };
+        engine.sync()?;
+        Ok(engine)
+    }
+
+    /// Embed passages that are stored but not yet in the vector index.
+    /// Returns how many were added.
+    pub fn sync(&mut self) -> Result<usize> {
+        let mut added = 0;
+        loop {
+            let batch = self.store.passages_after(self.vectors.last_id(), 256)?;
+            if batch.is_empty() {
+                return Ok(added);
+            }
+            let texts: Vec<String> = batch.iter().map(|(_, text)| text.clone()).collect();
+            let vectors = self.embedder.embed(&texts);
+            let records: Vec<(i64, Vec<f32>)> = batch.iter().map(|(id, _)| *id).zip(vectors).collect();
+            self.vectors.append(&records)?;
+            added += records.len();
+        }
+    }
+
+    /// Store a document and index its new passages.
+    pub fn store_item(&mut self, name: &str, text: &str, opts: StoreOptions<'_>) -> Result<Stored> {
+        let stored = self.store.store_item_with(name, text, opts)?;
+        self.sync()?;
+        Ok(stored)
+    }
+
+    /// Attributes already in the catalogue that may mean the same as a
+    /// proposed one, closest first.
+    pub fn similar_attributes(&self, name: &str, definition: &str) -> Result<Vec<(String, f32)>> {
+        let existing: Vec<(String, String)> = self.store.attributes()?.into_iter().map(|(n, _, d)| (n, d)).collect();
+        Ok(similar_attributes(self.embedder.as_ref(), &existing, name, definition))
+    }
+
+    /// The name of the embedder in use.
+    pub fn embedder_name(&self) -> String {
+        self.embedder.name()
+    }
+
+    pub fn vector_count(&self) -> usize {
+        self.vectors.len()
+    }
+
+    fn semantic(&self, query: &str, limit: usize) -> Result<Vec<PassageHit>> {
+        let Some(vector) = self.embedder.embed(&[query.to_string()]).pop() else { return Ok(vec![]) };
+        let mut hits = Vec::new();
+        // Ask for extra: some vectors belong to passages that are no longer current.
+        for (id, score) in self.vectors.search(&vector, limit * 4, (limit * 40).max(200)) {
+            for mut hit in self.store.locate_passage(id)? {
+                hit.score = score as f64;
+                hits.push(hit);
+            }
+            if hits.len() >= limit {
+                break;
+            }
+        }
+        Ok(hits)
+    }
+
+    /// Search the current version of every stored document.
+    pub fn search(&self, query: &str, opts: &SearchOptions) -> Result<SearchResult> {
+        let start = Instant::now();
+        let wide = opts.limit * 3;
+        let exact = match opts.mode {
+            Mode::Auto | Mode::Keyword => self.store.search_passages(query, Match::All, wide)?,
+            _ => vec![],
+        };
+        let (path, mut hits, mut weak) = if opts.mode == Mode::Keyword || (opts.mode == Mode::Auto && !exact.is_empty()) {
+            (Path_::Keyword, exact, false)
+        } else if opts.mode == Mode::Semantic {
+            let hits = self.semantic(query, wide)?;
+            let weak = hits.first().is_some_and(|h| h.score < opts.weak_below as f64);
+            (Path_::Semantic, hits, weak)
+        } else {
+            let by_meaning = self.semantic(query, wide)?;
+            let by_words = self.store.search_passages(query, Match::Any, wide)?;
+            let weak = by_words.is_empty() && by_meaning.first().is_some_and(|h| h.score < opts.weak_below as f64);
+            (Path_::Hybrid, merge(by_words, by_meaning), weak)
+        };
+        if hits.is_empty() {
+            weak = false;
+        }
+        let found = hits.len();
+        let mut used = 0;
+        hits.truncate(opts.limit);
+        hits.retain(|h| {
+            let fits = used == 0 || used + h.text.len() <= opts.budget_chars;
+            used += if fits { h.text.len() } else { 0 };
+            fits
+        });
+        let status = match (hits.is_empty(), weak) {
+            (true, _) => SearchStatus::NotRecorded,
+            (false, true) => SearchStatus::WeakMatch,
+            (false, false) => SearchStatus::Found,
+        };
+        Ok(SearchResult { status, path, truncated: hits.len() < found, hits, took: start.elapsed() })
+    }
+}
+
+/// Combine the two result lists by taking turns, meaning first. When no
+/// passage contains every query word, the ranking by meaning is the better
+/// guide to the best answer, while a partial keyword match is still worth
+/// showing near the top, because it may hold a rare exact term such as a name
+/// or a code. Rank-fusing the two lists instead put the right passage first
+/// less often in our own check (see tests/quality.rs).
+fn merge(by_words: Vec<PassageHit>, by_meaning: Vec<PassageHit>) -> Vec<PassageHit> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    let (mut meaning, mut words) = (by_meaning.into_iter(), by_words.into_iter());
+    loop {
+        let (a, b) = (meaning.next(), words.next());
+        if a.is_none() && b.is_none() {
+            return out;
+        }
+        for hit in [a, b].into_iter().flatten() {
+            if seen.insert((hit.item.clone(), hit.position)) {
+                out.push(hit);
+            }
+        }
+    }
+}

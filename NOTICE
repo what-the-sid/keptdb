@@ -1,0 +1,18 @@
+KeptDB
+Copyright 2026 The KeptDB authors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+KeptDB does not ship any model. When asked to, it downloads these from their
+original host, the Hugging Face hub, under their own licences:
+
+  fastino/gliner2-base-v1        Apache-2.0   extraction model (--extract)
+  minishlab/potion-base-8M       MIT          embedding model (--model)
+
+Any other model named on the command line is downloaded under that model's
+own licence; check it before use.
+
+KeptDB is built on SQLite (public domain), bundled through the rusqlite crate.
+The licences of the Rust crates it depends on are listed by:
+
+  cargo tree -e normal --format "{p} {l}"

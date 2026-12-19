@@ -1,0 +1,17 @@
+[package]
+name = "keptdb-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Command-line tool for KeptDB, an embedded memory store that knows what is still true."
+
+[dependencies]
+keptdb-core = { version = "0.1.0", path = "../keptdb-core" }
+
+[[bin]]
+name = "keptdb"
+path = "src/main.rs"

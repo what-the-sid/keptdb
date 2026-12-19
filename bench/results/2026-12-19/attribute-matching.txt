@@ -1,0 +1,75 @@
+   Compiling keptdb-search v0.1.0 (./crates/keptdb-search)
+    Finished `release` profile [optimized] target(s) in 0.47s
+     Running tests/attributes.rs (target/release/build/keptdb-search/f630c74ded52109c/out/attributes-f630c74ded52109c)
+
+running 1 test
+  same resides_in           -> lives_in                 0.75 
+  same home_city            -> lives_in                 0.53 
+  same employer             -> works_at                 0.74 
+  same reports_to           -> manager                  0.72 
+  same date_of_birth        -> birthday                 0.75 
+  same married_to           -> spouse                   0.86 
+  same dietary_preference   -> diet                     0.64 
+  same due_date             -> deadline                 0.71 
+  same pricing_tier         -> subscription_plan        0.78 
+  same languages            -> speaks_language          0.86 
+  same allergy              -> allergic_to              0.87 
+  same pets                 -> has_pet                  0.66 
+  same university           -> studied_at               0.69 
+  same position             -> job_title                0.63 
+  new  blood_type           -> member_of                0.27
+  new  nationality          -> owner                    0.42
+  new  salary               -> budget                   0.52
+  new  height               -> spouse                   0.20
+  new  programming_language -> speaks_language          0.46
+  new  license              -> deadline                 0.26
+  new  repository_url       -> email                    0.27
+  new  favorite_color       -> favorite_food            0.57
+  new  shoe_size            -> spouse                   0.13
+  new  timezone             -> deadline                 0.23
+  new  test_count           -> status                   0.23
+  new  emergency_contact    -> phone_number             0.46
+minishlab/potion-base-8M: closest is the right one for 14/14
+  threshold 0.45: duplicates caught 14/14  new attributes wrongly blocked 4/12
+  threshold 0.50: duplicates caught 14/14  new attributes wrongly blocked 2/12
+  threshold 0.55: duplicates caught 13/14  new attributes wrongly blocked 1/12
+  threshold 0.60: duplicates caught 13/14  new attributes wrongly blocked 0/12
+  threshold 0.65: duplicates caught 11/14  new attributes wrongly blocked 0/12
+  threshold 0.70: duplicates caught 9/14  new attributes wrongly blocked 0/12
+  same resides_in           -> lives_in                 0.66 
+  same home_city            -> lives_in                 0.35 
+  same employer             -> works_at                 0.69 
+  same reports_to           -> manager                  0.69 
+  same date_of_birth        -> birthday                 0.60 
+  same married_to           -> spouse                   0.58 
+  same dietary_preference   -> manager                  0.41 WRONG
+  same due_date             -> deadline                 0.41 
+  same pricing_tier         -> subscription_plan        0.62 
+  same languages            -> speaks_language          0.66 
+  same allergy              -> allergic_to              0.72 
+  same pets                 -> manager                  0.33 WRONG
+  same university           -> studied_at               0.55 
+  same position             -> manager                  0.45 WRONG
+  new  blood_type           -> member_of                0.35
+  new  nationality          -> manager                  0.62
+  new  salary               -> allergic_to              0.30
+  new  height               -> spouse                   0.50
+  new  programming_language -> speaks_language          0.45
+  new  license              -> owner                    0.42
+  new  repository_url       -> manager                  0.47
+  new  favorite_color       -> favorite_food            0.66
+  new  shoe_size            -> manager                  0.52
+  new  timezone             -> manager                  0.53
+  new  test_count           -> works_at                 0.32
+  new  emergency_contact    -> allergic_to              0.42
+hash: closest is the right one for 11/14
+  threshold 0.45: duplicates caught 10/14  new attributes wrongly blocked 7/12
+  threshold 0.50: duplicates caught 9/14  new attributes wrongly blocked 4/12
+  threshold 0.55: duplicates caught 8/14  new attributes wrongly blocked 2/12
+  threshold 0.60: duplicates caught 6/14  new attributes wrongly blocked 2/12
+  threshold 0.65: duplicates caught 5/14  new attributes wrongly blocked 1/12
+  threshold 0.70: duplicates caught 1/14  new attributes wrongly blocked 0/12
+test matching_threshold ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

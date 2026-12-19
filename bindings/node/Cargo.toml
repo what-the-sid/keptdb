@@ -1,0 +1,23 @@
+[package]
+name = "keptdb-node"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.89"
+description = "Node.js package for KeptDB, an embedded memory store that knows what is still true."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+keptdb-mcp = { version = "0.1.0", path = "../../crates/keptdb-mcp", features = ["model2vec"] }
+keptdb-search = { version = "0.1.0", path = "../../crates/keptdb-search", features = ["model2vec"] }
+serde_json = "1"
+napi = "3"
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
+
+[workspace]

@@ -1,0 +1,80 @@
+Asha lives in Kochi and works at Infosys. Her manager is Deepak.
+   got: (Asha|lives_in|Kochi|1.00) (Asha|works_at|Infosys|1.00) (Deepak|works_at|Asha|0.99)
+Asha moved to Pune last month. She still works at Infosys, but she now reports to Meena.
+   got: (Asha|lives_in|Pune|1.00) (Asha|manager|Meena|1.00) (Asha|works_at|Infosys|0.99)
+Had a great call with Tomás today. He is a product designer at Figma and he lives in Lisbon.
+   got: (Tomás|lives_in|Lisbon|1.00) (Tomás|job_title|product designer|1.00) (Tomás|works_at|Figma|1.00)
+Tomás has left Figma. He joined Canva as a design lead.
+   got: (Tomás|job_title|design lead|1.00) (Tomás|works_at|Canva|1.00)
+Project Falcon is owned by Greta. Its deadline is 10 March and its status is active.
+   got: (Project Falcon|owner|Greta|0.79) (Project Falcon|status|active|1.00) (Project Falcon|deadline|10 March|1.00)
+Project Falcon slipped. The deadline is now 2 April, and Greta handed it over to Leo.
+   got: (Project Falcon|status|slipped|0.90) (deadline|deadline|2 April|0.94) (Greta|spouse|Leo|0.80)
+The sales team has a budget of $200,000. Their office is in Austin.
+   got: (sales team|budget|$200,000|0.78) (sales team|office_location|Austin|1.00)
+The sales team's budget was cut to $150,000. They are relocating to Denver.
+   got: (sales team|budget|$150,000|0.55) (sales team|office_location|Denver|1.00)
+Yuki speaks Japanese and English. She is allergic to shellfish.
+   got: (Yuki|speaks_language|Japanese|1.00) (Yuki|allergic_to|shellfish|1.00)
+Yuki has been learning Spanish and now speaks it fluently. She also has a cat.
+   got: (Yuki|speaks_language|Spanish|1.00) (Yuki|hobby|learning Spanish|0.98) (Yuki|has_pet|cat|1.00)
+Omar's phone number is 555-0142. His email is omar@example.com. He prefers meetings in the morning.
+   got: (Omar|phone_number|555-0142|1.00) (Omar|email|omar@example.com|1.00) (Omar|preferred_meeting_time|morning|1.00)
+Omar changed his number to 555-0199. He now prefers afternoon meetings.
+   got: (Omar|phone_number|555-0199|1.00) (Omar|preferred_meeting_time|afternoon|0.50)
+Lena and Marco both work at Siemens. Lena lives in Munich, and Marco lives in Milan.
+   got: (Lena|works_at|Siemens|0.98) (Lena|spouse|Marco|0.98) (Marco|works_at|Siemens|0.97) (Marco|lives_in|Milan|1.00) (Lena|lives_in|Munich|1.00) (Lena|spouse|Marco|0.90)
+Marco moved to Turin. Lena is still in Munich.
+   got: (Marco|lives_in|Turin|1.00) (Lena|lives_in|Munich|1.00)
+Thanks for the update! By the way, Priti's birthday is 14 August. She is vegetarian.
+   got: (Priti|birthday|14 August|1.00) (Priti|diet|vegetarian|1.00)
+Sounds good, talk soon. Priti has switched to a vegan diet.
+   got: (Priti|diet|vegan|0.92)
+Acme Corp is on the Starter plan. Their office is in Chicago.
+   got: (Acme Corp|subscription_plan|Starter plan|1.00) (Acme Corp|office_location|Chicago|0.99)
+Acme Corp upgraded to the Enterprise plan last week. It was a long negotiation.
+   got: (Acme Corp|subscription_plan|Enterprise plan|1.00)
+Ben is married to Clara. He is 34 and works at Shopify.
+   got: (Ben|spouse|Clara|1.00) (Ben|age|34|1.00) (Ben|works_at|Shopify|1.00)
+Ben turned 35 yesterday. He left Shopify and now works at Stripe.
+   got: (Ben|age|35|1.00) (Ben|job_title|Stripe|0.60) (Ben|works_at|Shopify|0.51)
+Farah studied at Oxford. She is a data scientist and her hobby is rock climbing.
+   got: (Farah|studied_at|Oxford|1.00) (Farah|job_title|data scientist|1.00) (Farah|hobby|rock climbing|1.00)
+Farah was promoted to senior data scientist. She has also taken up pottery.
+   got: (Farah|job_title|senior data scientist|1.00) (Farah|hobby|pottery|1.00)
+Project Nova's status is paused. The owner is Hiro and the budget is $40,000.
+   got: (Project Nova|status|paused|1.00) (budget|budget|$40,000|0.27)
+Project Nova is active again. Its budget was raised to $60,000.
+   got: (Project Nova|status|active|1.00) (Project Nova|budget|$60,000|0.40)
+Diego drives a Honda Civic. His favorite food is tacos, and he lives in Austin.
+   got: (Diego|owns_vehicle|Honda Civic|1.00) (Diego|favorite_food|tacos|1.00) (Diego|lives_in|Austin|1.00)
+Diego relocated to Seattle. He still drives the Honda Civic.
+   got: (Diego|lives_in|Seattle|1.00) (Diego|owns_vehicle|Honda Civic|1.00)
+Kwame reports to Ines. He is a backend engineer.
+   got: (Kwame|works_at|Ines|1.00) (Kwame|job_title|backend engineer|1.00)
+Kwame now reports to Sofia. He was promoted to staff engineer.
+   got: (Kwame|lives_in|Sofia|1.00) (Kwame|job_title|staff engineer|1.00)
+The design team is based in Berlin. Its budget is $80,000.
+   got: (design team|office_location|Berlin|1.00) (design team|budget|$80,000|0.58)
+The design team moved to Hamburg. Nothing else changed.
+   got: (design team|office_location|Hamburg|1.00)
+Rosa is a member of the book club. She speaks Portuguese, and her email is rosa@example.com.
+   got: (Rosa|member_of|book club|1.00) (Rosa|speaks_language|Portuguese|1.00) (Rosa|email|rosa@example.com|1.00)
+Rosa also joined the running club. Her new email is rosa.m@example.org.
+   got: (Rosa|member_of|running club|1.00) (Rosa|email|rosa.m@example.org|1.00)
+Nikhil's manager is Anna, and Anna's manager is Pavel.
+   got: (Nikhil|manager|Anna|1.00) (Pavel|works_at|Anna|0.60)
+Anna now reports to Jorge. Nikhil still reports to Anna.
+   got: (Anna|manager|Jorge|1.00) (Nikhil|works_at|Anna|1.00)
+Mei has a dog and a parrot. She is allergic to peanuts.
+   got: (Mei|has_pet|dog|1.00) (Mei|has_pet|parrot|0.68) (Mei|allergic_to|peanuts|1.00)
+Mei is 29. She lives in Taipei and works at Asus.
+   got: (Mei|birthday|29|1.00) (Mei|lives_in|Taipei|1.00) (Mei|works_at|Asus|1.00)
+The Q4 launch is due on 15 November. Its owner is Tariq, and the status is on track.
+   got: (Q4 launch|deadline|15 November|1.00) (Q4 launch|owner|Tariq|1.00) (Q4 launch|status|on track|0.42)
+The Q4 launch was pushed to 1 December. It is now delayed.
+   got: (Q4 launch|deadline|1 December|0.76) (Q4 launch|deadline|Q4|0.63)
+Elif works at Turkish Airlines as a pilot. Her husband is Can.
+   got: (Elif|job_title|pilot|1.00) (Elif|works_at|Turkish Airlines|1.00) (Elif|spouse|Can|1.00)
+Elif's birthday is 3 May. She prefers meetings in the evening.
+   got: (Elif|birthday|3 May|1.00) (Elif|preferred_meeting_time|evening|1.00)

@@ -1,0 +1,28 @@
+[package]
+name = "keptdb-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Agent tools and a Model Context Protocol server for KeptDB, an embedded memory store."
+
+[dependencies]
+keptdb-core = { version = "0.1.0", path = "../keptdb-core" }
+keptdb-search = { version = "0.1.0", path = "../keptdb-search" }
+keptdb-extract = { version = "0.1.0", path = "../keptdb-extract" }
+serde_json = "1"
+
+[features]
+# Use a Model2Vec embedding model for search by meaning.
+model2vec = ["keptdb-search/model2vec"]
+# Read stored documents for facts with the GLiNER2 model.
+gliner = ["keptdb-extract/gliner"]
+# The same, with Apple's Accelerate framework for the model's maths (macOS).
+accelerate = ["gliner", "keptdb-extract/accelerate"]
+
+[[bin]]
+name = "keptdb-mcp"
+path = "src/main.rs"

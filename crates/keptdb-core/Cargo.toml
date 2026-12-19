@@ -1,0 +1,14 @@
+[package]
+name = "keptdb-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Embedded memory store that knows what is still true: keyed facts with two timelines, trust, conflicts and versioned content in one SQLite file."
+
+[dependencies]
+blake3 = "1.8.9"
+rusqlite = { version = "0.44.0", features = ["bundled"] }

@@ -1,0 +1,4 @@
+target/
+keptdb.node
+node_modules/
+*.tgz

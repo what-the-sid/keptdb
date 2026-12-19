@@ -1,0 +1,266 @@
+//! keptdb: a small command-line front end to the core store.
+
+use keptdb_core::{Cardinality, Change, Durability, Fact, NewFact, Resolution, Status, Store, StoreOptions, Trust};
+use std::io::Write;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const USAGE: &str = "usage: keptdb <file> <command>
+
+  attr <name> <one|many> [definition]         add an attribute to the catalogue
+  put <subject> <attribute> <value> [--at N|YYYY-MM-DD] [--trust user|document|tool|web|agent] [--source S]
+  retract <subject> <attribute> <value> [--at N|YYYY-MM-DD]
+  fact <subject> <attribute> [--at N|YYYY-MM-DD]         what is true now, or was true then
+  believed <write-number> <subject> <attribute>
+  history <subject> <attribute>
+  why <fact-id>
+  conflicts
+  resolve <held-fact-id> <accept|keep>         settle a conflict
+  alias <name> <same-as>                      two names for one subject
+  log                                         every write, with its number
+  undo <write-number>                         take back a put or a retraction
+  search <words...>
+  check                                       verify the file, the log and stored content
+
+  store <name> <file> [--trust T] [--source S] [--note N]   store a document (use - for standard input)
+  read <name> [--version N | --snapshot LABEL]
+  versions <name>
+  diff <name> <from> <to>
+  rollback <name> <version>
+  snapshot <label>                            name the current state
+  snapshots
+
+Times are whole numbers; the default is now, in milliseconds since 1970.
+Add --fast to trade power-loss safety for speed (see README).";
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// Remove `--name value` from the arguments and return the value.
+fn flag(args: &mut Vec<String>, name: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == name)?;
+    if i + 1 >= args.len() {
+        return None;
+    }
+    args.remove(i);
+    Some(args.remove(i))
+}
+
+fn show(f: &Fact) -> String {
+    format!(
+        "#{} {} / {} = {}  [valid {}{}; trust {}{}]",
+        f.id,
+        f.subject,
+        f.attribute,
+        f.value,
+        keptdb_core::show_time(f.valid_from),
+        f.valid_to.map(|t| format!(" to {}", keptdb_core::show_time(t))).unwrap_or_else(|| " onward".into()),
+        f.trust.as_str(),
+        if f.held { "; held" } else { "" }
+    )
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() < 2 {
+        return Err(USAGE.into());
+    }
+    let at = flag(&mut args, "--at")
+        .map(|v| keptdb_core::parse_time(&v).ok_or(format!("--at takes a whole number or a date like 2026-03-14, not '{v}'")))
+        .transpose()?;
+    let trust = flag(&mut args, "--trust").map(|v| Trust::parse(&v)).transpose()?.unwrap_or(Trust::User);
+    let source = flag(&mut args, "--source").unwrap_or_default();
+    let note = flag(&mut args, "--note").unwrap_or_default();
+    let version = flag(&mut args, "--version").map(|v| v.parse::<i64>()).transpose()?;
+    let snapshot = flag(&mut args, "--snapshot");
+    let fast = match args.iter().position(|a| a == "--fast") {
+        Some(i) => {
+            args.remove(i);
+            true
+        }
+        None => false,
+    };
+    if args.len() < 2 {
+        return Err(USAGE.into());
+    }
+    let mut store = Store::open_with(&args[0], if fast { Durability::Fast } else { Durability::Full })?;
+    let rest: Vec<&str> = args[2..].iter().map(String::as_str).collect();
+
+    match (args[1].as_str(), rest.as_slice()) {
+        ("attr", [name, card, definition @ ..]) => {
+            let card = match *card {
+                "one" => Cardinality::One,
+                "many" => Cardinality::Many,
+                _ => return Err("cardinality must be 'one' or 'many'".into()),
+            };
+            store.define_attribute(name, card, &definition.join(" "))?;
+            println!("attribute {name} defined");
+        }
+        ("put", [subject, attribute, value]) => {
+            let f = store.put_with(NewFact {
+                subject,
+                attribute,
+                value,
+                valid_from: at.unwrap_or_else(now),
+                trust,
+                source: &source,
+            })?;
+            println!("{}\n  rule: {}", show(&f), f.rule);
+        }
+        ("retract", [subject, attribute, value]) => {
+            println!("ended {} fact(s)", store.retract(subject, attribute, value, at.unwrap_or_else(now))?);
+        }
+        ("fact", [subject, attribute]) => {
+            let a = match at {
+                Some(t) => store.fact_at(subject, attribute, t)?,
+                None => store.fact(subject, attribute)?,
+            };
+            print_answer(&a);
+        }
+        ("believed", [seq, subject, attribute]) => print_answer(&store.believed_at(seq.parse()?, subject, attribute)?),
+        ("history", [subject, attribute]) => store.history(subject, attribute)?.iter().for_each(|f| println!("{}", show(f))),
+        ("why", [id]) => store.why(id.parse()?)?.iter().for_each(|l| println!("{l}")),
+        ("conflicts", []) => {
+            for c in store.conflicts()? {
+                println!("current: {}\n   held: {}", show(&store.get(c.current)?), show(&store.get(c.held)?));
+            }
+        }
+        ("resolve", [id, how]) => {
+            let how = match *how {
+                "accept" => Resolution::AcceptHeld,
+                "keep" => Resolution::KeepCurrent,
+                _ => return Err("say 'accept' or 'keep'".into()),
+            };
+            print_answer(&store.resolve_conflict(id.parse()?, how)?);
+        }
+        ("alias", [name, same_as]) => {
+            store.alias(name, same_as)?;
+            println!("{name} is now the same subject as {same_as}");
+        }
+        ("log", []) => {
+            for e in store.log()? {
+                println!("{:>5}  {:<8} {}{}", e.seq, e.kind, e.summary, if e.undone { "  (undone)" } else { "" });
+            }
+        }
+        ("undo", [seq]) => {
+            store.undo(seq.parse()?)?;
+            println!("write {seq} undone");
+        }
+        // Test support: time N writes.
+        ("bench", [n]) => {
+            let n: i64 = n.parse()?;
+            store.define_attribute("lives_in", Cardinality::One, "")?;
+            let start = std::time::Instant::now();
+            for i in 0..n {
+                store.put(&format!("person {}", i % 50), "lives_in", &format!("city {i}"), i)?;
+            }
+            let secs = start.elapsed().as_secs_f64();
+            println!("{n} writes in {secs:.2} s: {:.0} writes/s, {:.2} ms each", n as f64 / secs, 1000.0 * secs / n as f64);
+        }
+        ("search", words) if !words.is_empty() => store.search(&words.join(" "))?.iter().for_each(|f| println!("{}", show(f))),
+        ("check", []) => {
+            let sound = store.check()?;
+            let before = store.all_facts()?;
+            store.rebuild()?;
+            let matches = before == store.all_facts()?;
+            let content = store.verify_content()?;
+            println!(
+                "file sound: {sound}\nfacts match the log: {matches}\nstored content intact: {content}\nwrites: {}",
+                store.last_seq()?
+            );
+            if !(sound && matches && content) {
+                std::process::exit(2);
+            }
+        }
+        ("store", [name, file]) => {
+            let text = if *file == "-" {
+                std::io::read_to_string(std::io::stdin())?
+            } else {
+                std::fs::read_to_string(file)?
+            };
+            let r = store.store_item_with(name, &text, StoreOptions { trust, source: &source, note: &note })?;
+            if r.changed {
+                println!("{name}: version {} ({} passages, {} new)", r.version.number, r.version.passages, r.new_passages);
+            } else {
+                println!("{name}: unchanged, still version {}", r.version.number);
+            }
+        }
+        ("read", [name]) => {
+            let text = match (version, &snapshot) {
+                (Some(n), _) => Some(store.read_version(name, n)?),
+                (None, Some(label)) => store.read_item_at(name, store.snapshot_seq(label)?)?,
+                (None, None) => store.read_item(name)?,
+            };
+            match text {
+                Some(t) => print!("{t}"),
+                None => return Err(format!("no item named '{name}'").into()),
+            }
+        }
+        ("versions", [name]) => {
+            for v in store.item_history(name)? {
+                println!(
+                    "version {}  write {}  trust {}  {} passages  {} {}",
+                    v.number, v.recorded_at, v.trust.as_str(), v.passages, v.source, v.note
+                );
+            }
+        }
+        ("diff", [name, from, to]) => {
+            for change in store.diff(name, from.parse()?, to.parse()?)? {
+                let (mark, text) = match &change {
+                    Change::Same(t) => (' ', t),
+                    Change::Removed(t) => ('-', t),
+                    Change::Added(t) => ('+', t),
+                };
+                text.lines().for_each(|l| println!("{mark} {l}"));
+            }
+        }
+        ("rollback", [name, to]) => {
+            let v = store.rollback_item(name, to.parse()?)?;
+            println!("{name}: version {} now holds the content of version {to}", v.number);
+        }
+        ("snapshot", [label]) => println!("snapshot '{label}' at write {}", store.snapshot(label)?),
+        ("snapshots", []) => store.snapshots()?.iter().for_each(|(n, seq)| println!("{n}  (write {seq})")),
+        // Test support: write forever, printing each write number once it is
+        // committed. The recovery test kills this process at a random moment.
+        ("stress", []) => {
+            store.define_attribute("lives_in", Cardinality::One, "")?;
+            store.define_attribute("tag", Cardinality::Many, "")?;
+            let out = std::io::stdout();
+            let mut i = store.last_seq()?;
+            loop {
+                i += 1;
+                let subject = format!("person {}", i % 7);
+                let value = format!("value {}", i % 11);
+                let attribute = if i % 3 == 0 { "tag" } else { "lives_in" };
+                if i % 5 == 0 {
+                    let text = format!("Shared heading\n\nBody {}\n\nFooter {}", i % 13, i % 4);
+                    store.store_item(&format!("doc {}", i % 3), &text)?;
+                } else {
+                    store.put(&subject, attribute, &value, (i * 37) % 101)?;
+                }
+                let mut o = out.lock();
+                writeln!(o, "{}", store.last_seq()?)?;
+                o.flush()?;
+            }
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
+
+fn print_answer(a: &keptdb_core::Answer) {
+    let status = match a.status {
+        Status::Found => "found",
+        Status::NotRecorded => "not recorded",
+        Status::Conflicting => "conflicting",
+    };
+    println!("status: {status}");
+    a.facts.iter().for_each(|f| println!("{}", show(f)));
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "keptdb-search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+description = "Adaptive keyword and vector search for KeptDB: flat vector files, binary scan with 8-bit re-ranking, and static embeddings."
+
+[dependencies]
+keptdb-core = { version = "0.1.0", path = "../keptdb-core" }
+memmap2 = "0.9.12"
+model2vec-rs = { version = "0.6.1", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[features]
+# Static embeddings with Model2Vec. Pulls in a tokenizer and a model downloader.
+model2vec = ["dep:model2vec-rs"]

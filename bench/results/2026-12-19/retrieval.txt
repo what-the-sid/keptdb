@@ -1,0 +1,21 @@
+   Compiling keptdb-core v0.1.0 (./crates/keptdb-core)
+   Compiling keptdb-search v0.1.0 (./crates/keptdb-search)
+    Finished `release` profile [optimized] target(s) in 1.93s
+     Running tests/quality.rs (target/release/build/keptdb-search/5c59405c15299bbd/out/quality-5c59405c15299bbd)
+
+running 1 test
+model: minishlab/potion-base-8M, 256 dimensions
+keyword only                 same words   right answer first  9/12  in top three  9/12  used vectors  0/12     42 µs per query
+keyword only                 paraphrase   right answer first  0/12  in top three  0/12  used vectors  0/12     31 µs per query
+hash vectors only            same words   right answer first 12/12  in top three 12/12  used vectors 12/12    235 µs per query
+hash vectors only            paraphrase   right answer first  0/12  in top three  2/12  used vectors 12/12    151 µs per query
+model vectors only           same words   right answer first 12/12  in top three 12/12  used vectors 12/12    255 µs per query
+model vectors only           paraphrase   right answer first  8/12  in top three 10/12  used vectors 12/12    213 µs per query
+always both, merged          same words   right answer first 12/12  in top three 12/12  used vectors 12/12    310 µs per query
+always both, merged          paraphrase   right answer first  8/12  in top three 10/12  used vectors 12/12    255 µs per query
+adaptive (keyword first)     same words   right answer first 12/12  in top three 12/12  used vectors  3/12    148 µs per query
+adaptive (keyword first)     paraphrase   right answer first  8/12  in top three 10/12  used vectors 12/12    304 µs per query
+test retrieval_quality ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
