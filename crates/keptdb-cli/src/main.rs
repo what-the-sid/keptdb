@@ -19,6 +19,7 @@ const USAGE: &str = "usage: keptdb <file> <command>
   log                                         every write, with its number
   undo <write-number>                         take back a put or a retraction
   ask <question...> [--model NAME] [--at N|YYYY-MM-DD]     a question in plain words; --at sets the date taken as today
+  suggest [words...]                          questions the store can answer, narrowed by what has been typed
   brief [--budget N]                          what a new session should know, in N characters (default 1600)
   recall [words...] [--model NAME]            what is stored about a message; prints nothing unless confident
   hooks [--model NAME]                        settings that make Claude Code run brief and recall by itself
@@ -31,6 +32,12 @@ const USAGE: &str = "usage: keptdb <file> <command>
   store <name> <file> [--trust T] [--source S] [--note N] [--files a,b]
                                               store a document (use - for standard input). File paths in
                                               its text, and those in --files, are linked to it
+  probe <subject> <attribute> <file> [pattern]
+                                              read this fact from a file from now on. The pattern's first
+                                              group captures the value; without one it is worked out from
+                                              the recorded value
+  probes                                      facts read from files, and any that could not be checked
+  unprobe <subject> <attribute>
   stale                                       notes whose linked files changed or are gone
   confirm <name>                              the note still holds: record its files as they are now
   read <name> [--version N | --snapshot LABEL]
@@ -73,14 +80,16 @@ fn show(f: &Fact) -> String {
 }
 
 /// The output of `brief` or `recall`, or `None` when there is nothing to say.
-fn delivered(args: &[String], model: Option<&str>, budget: Option<usize>, now: i64) -> Result<Option<String>, Box<dyn std::error::Error>> {
-    let engine = match model {
+fn delivered(args: &[String], model: Option<&str>, budget: Option<usize>, now: i64, root: &std::path::Path) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    let mut engine = match model {
         None => keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?,
         #[cfg(feature = "model2vec")]
         Some(name) => keptdb_search::Engine::open(&args[0], Box::new(keptdb_search::Model2Vec::load(name)?)).map_err(|e| e.to_string())?,
         #[cfg(not(feature = "model2vec"))]
         Some(_) => keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?,
     };
+    engine.files_root = root.to_path_buf();
+    let _ = engine.recheck(now); // facts read from files are brought up to date first
     if args[1] == "brief" {
         let brief = engine.brief(budget.unwrap_or(keptdb_search::BRIEF_CHARS)).map_err(|e| e.to_string())?;
         return Ok(Some(brief).filter(|b| !b.is_empty()));
@@ -151,7 +160,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         "brief" | "recall" => {
             if std::path::Path::new(&args[0]).exists() {
-                if let Ok(Some(text)) = delivered(&args, model.as_deref(), budget, at.unwrap_or_else(now)) {
+                if let Ok(Some(text)) = delivered(&args, model.as_deref(), budget, at.unwrap_or_else(now), &root) {
                     print!("{text}");
                 }
             }
@@ -161,6 +170,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut store = Store::open_with(&args[0], if fast { Durability::Fast } else { Durability::Full })?;
     let rest: Vec<&str> = args[2..].iter().map(String::as_str).collect();
+    // Before a question is answered, facts read from files are re-read.
+    if matches!(args[1].as_str(), "fact" | "ask" | "history" | "probes") && at.is_none() {
+        for checked in store.check_probes(&root, now())? {
+            if let keptdb_core::Checked::Changed { from, to, .. } = checked.outcome {
+                eprintln!("{} {}: {} now says {to} (was {})", checked.subject, checked.attribute, checked.path, from.unwrap_or_else(|| "not recorded".into()));
+            }
+        }
+        for probe in store.probes()? {
+            if let (Some(problem), true) = (probe.problem(), args[1] != "probes") {
+                eprintln!("could not re-check {} {}: {problem}", probe.subject, probe.attribute);
+            }
+        }
+    }
 
     match (args[1].as_str(), rest.as_slice()) {
         ("attr", [name, card, definition @ ..]) => {
@@ -197,6 +219,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let asked = engine.ask(&question.join(" "), at.unwrap_or_else(now)).map_err(|e| e.to_string())?;
             println!("{}", asked.answer);
         }
+        ("probe", [subject, attribute, file, pattern @ ..]) if pattern.len() <= 1 => {
+            let probe = store.attach_probe(subject, attribute, file, pattern.first().copied(), &root, now())?;
+            println!("{subject} {attribute} is now read from {} with the pattern: {}", probe.path, probe.pattern);
+        }
+        ("probes", []) => {
+            for probe in store.probes()? {
+                let problem = probe.problem().map(|p| format!("  [could not check: {p}]")).unwrap_or_default();
+                println!("{} {}: {}  {}{problem}", probe.subject, probe.attribute, probe.path, probe.pattern);
+            }
+        }
+        ("unprobe", [subject, attribute]) => println!("{}", if store.detach_probe(subject, attribute)? { "removed" } else { "that fact is not read from a file" }),
         ("stale", []) => {
             let stale = store.stale_items(&root)?;
             for (item, because) in &stale {
@@ -211,6 +244,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let engine = keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?;
             let phrase = engine.teach(&wording.join(" "), attribute, &source, now()).map_err(|e| e.to_string())?;
             println!("learned: '{phrase}' means {attribute}");
+        }
+        ("suggest", typed) => {
+            let engine = keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?;
+            for question in engine.suggest(&typed.join(" "), keptdb_search::SUGGESTIONS, None, at.unwrap_or_else(now)).map_err(|e| e.to_string())? {
+                println!("{question}");
+            }
         }
         ("wordings", []) => store.wordings()?.iter().for_each(|(phrase, attribute, _)| println!("'{phrase}' means {attribute}")),
         ("unteach", wording) if !wording.is_empty() => {

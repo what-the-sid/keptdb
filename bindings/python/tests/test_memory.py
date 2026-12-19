@@ -51,6 +51,46 @@ def check_facts(folder):
         raise AssertionError("an unknown attribute was accepted")
 
 
+def check_suggest(folder):
+    memory = Memory(os.path.join(folder, "suggest.db"))
+    memory.set("Maya", "diet", "vegan")
+    memory.set("Maya", "city", "Pune")
+    memory.add("Maya", "allergies", "peanuts")
+    memory.set("Arjun", "city", "Delhi")
+    assert memory.suggest() == ["What is Arjun's city?", "What are Maya's allergies?", "What is Maya's city?", "What is Maya's diet?"], memory.suggest()
+    assert memory.suggest("what is may") == ["What is Maya's city?", "What is Maya's diet?"]
+    assert memory.suggest(limit=1) == ["What is Arjun's city?"]
+    answer = memory.ask("What is Maya's diet?")
+    assert answer.suggest() == ["What are Maya's allergies?", "What is Maya's city?"] == answer.also_ask
+    assert memory.ask(answer.suggest()[0]).values == ["peanuts"]
+    assert memory.ask("Where is the moon?").suggest() == []
+
+
+def check_read_from(folder):
+    here = os.getcwd()
+    os.makedirs(os.path.join(folder, "src"))
+    os.chdir(folder)
+    try:
+        with open("src/config.py", "w") as f:
+            f.write("PORT = 8080\n")
+        memory = Memory("probes.db")
+        memory.set("orion", "api_port", 8080, read_from="src/config.py")
+        assert memory.get("orion", "api_port") == "8080"
+        with open("src/config.py", "w") as f:
+            f.write("PORT = 9090\n")
+        assert memory.get("orion", "api_port") == "9090"
+        assert memory.ask("What is orion's api port?").startswith("orion's api port is 9090"), memory.ask("What is orion's api port?")
+        assert [f["value"] for f in memory.history("orion", "api_port")] == ["8080", "9090"]
+        with open("src/config.py", "w") as f:
+            f.write("API_PORT = 7000\n")
+        assert memory.get("orion", "api_port") == "9090"
+        assert memory.probes()[0]["could_not_check"] == "src/config.py no longer says it the way it did"
+        memory.set("orion", "api_port", 7000, read_from=("src/config.py", r"API_PORT = (\d+)"))
+        assert memory.probes()[0]["could_not_check"] is None
+    finally:
+        os.chdir(here)
+
+
 def check_file_links(folder):
     here = os.getcwd()
     os.chdir(folder)
@@ -161,6 +201,8 @@ if __name__ == "__main__":
         check_facts(folder)
         check_short_calls(folder)
         check_file_links(folder)
+        check_read_from(os.path.join(folder, "probes"))
+        check_suggest(folder)
         check_documents(folder)
         model = os.environ.get("KEPTDB_TEST_MODEL")
         if model:

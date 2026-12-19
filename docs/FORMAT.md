@@ -68,6 +68,10 @@ facts are derived.
 CREATE TABLE attributes (name TEXT PRIMARY KEY, cardinality TEXT NOT NULL, definition TEXT NOT NULL DEFAULT '');
 -- Files a note describes, with a BLAKE3 hash of each file's content when it was linked. Not derived from the log.
 CREATE TABLE file_links (item TEXT NOT NULL, path TEXT NOT NULL, hash TEXT NOT NULL, explicit INTEGER NOT NULL DEFAULT 0, linked_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (item, path));
+-- Where a fact can be read from: a file and a pattern whose first group is the value. Not derived from the log.
+CREATE TABLE probes (subject_key TEXT NOT NULL, subject TEXT NOT NULL, attribute TEXT NOT NULL, path TEXT NOT NULL, pattern TEXT NOT NULL, trust TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'ok', last_hash TEXT NOT NULL DEFAULT '', checked_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (subject_key, attribute));
+-- What a pattern read from one version of a file, by the BLAKE3 hash of its content. A NULL value means no match. A cache; safe to delete.
+CREATE TABLE probe_seen (path TEXT NOT NULL, pattern TEXT NOT NULL, hash TEXT NOT NULL, value TEXT, PRIMARY KEY (path, pattern, hash));
 -- Words taught for an attribute ('boss' for manager), used by ask. Not derived from the log.
 CREATE TABLE wordings (phrase TEXT PRIMARY KEY, attribute TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', learned_at INTEGER NOT NULL DEFAULT 0);
 ```

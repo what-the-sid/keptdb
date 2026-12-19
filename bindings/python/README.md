@@ -29,6 +29,8 @@ memory.history("maya", "city")                # both values, with dates
 | `ask(question)` | A plain question answered from the facts: text, with `.yes`, `.values`, `.status` |
 | `answer.ask(question)` | A follow-up on an answer from `ask`, keeping its subject and attribute: `answer.ask("and in February?")` |
 | `save(name, text, files=[...])` | A note about code, linked to the files it describes. `stale()` lists notes whose files changed; `confirm(name)` clears one |
+| `suggest(about="")` | Questions the store can answer, narrowed by a subject or by what has been typed. `answer.suggest()` gives others about the same subject |
+| `set(..., read_from="src/config.ts")` | A fact that a file states. It is read from the file before every answer, so it follows the file; `probes()` lists them |
 | `teach(wording, attribute)` | Teach `ask` a wording: `teach("boss", "manager")`. `wordings()` lists them, `unteach` removes one |
 | `why(subject, attribute)` | In plain words: what is believed, on whose word, and what was not believed |
 | `save(name, text)` | Store a document, or a new version of it |

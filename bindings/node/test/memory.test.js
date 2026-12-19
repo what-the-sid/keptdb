@@ -88,6 +88,42 @@ test('documents keep versions and can be searched and forgotten', () => {
   assert.equal(again.grep('lunch').status, 'not_recorded')
 })
 
+test('suggested questions are ones the store answers', () => {
+  const memory = new Memory(join(folder, 'suggest.db'))
+  memory.set('Maya', 'diet', 'vegan')
+  memory.set('Maya', 'city', 'Pune')
+  memory.add('Maya', 'allergies', 'peanuts')
+  assert.deepEqual(memory.suggest(), ["What are Maya's allergies?", "What is Maya's city?", "What is Maya's diet?"])
+  assert.deepEqual(memory.suggest('what is may'), ["What is Maya's city?", "What is Maya's diet?"])
+  const answer = memory.ask("What is Maya's diet?")
+  assert.deepEqual(answer.suggest(), ["What are Maya's allergies?", "What is Maya's city?"])
+  assert.equal(memory.ask(answer.suggest()[1]).values[0], 'Pune')
+})
+
+test('a fact read from a file follows the file', () => {
+  const { mkdirSync, writeFileSync } = require('node:fs')
+  const project = join(folder, 'project')
+  mkdirSync(join(project, 'src'), { recursive: true })
+  const here = process.cwd()
+  process.chdir(project)
+  try {
+    writeFileSync('src/config.ts', 'export const PORT = 8080;\n')
+    const memory = new Memory('probes.db')
+    memory.set('orion', 'api_port', 8080, { readFrom: 'src/config.ts' })
+    assert.equal(memory.get('orion', 'api_port'), '8080')
+    writeFileSync('src/config.ts', 'export const PORT = 9090;\n')
+    assert.equal(memory.get('orion', 'api_port'), '9090')
+    assert.deepEqual(memory.history('orion', 'api_port').map((f) => f.value), ['8080', '9090'])
+    writeFileSync('src/config.ts', 'export const API_PORT = 7000;\n')
+    assert.equal(memory.get('orion', 'api_port'), '9090')
+    assert.equal(memory.probes()[0].could_not_check, 'src/config.ts no longer says it the way it did')
+    memory.set('orion', 'api_port', 7000, { readFrom: { file: 'src/config.ts', pattern: 'API_PORT = (\\d+)' } })
+    assert.equal(memory.probes()[0].could_not_check, null)
+  } finally {
+    process.chdir(here)
+  }
+})
+
 test('search by meaning, when a model is given', { skip: !process.env.KEPTDB_TEST_MODEL }, () => {
   const memory = new Memory(join(folder, 'meaning.db'), { model: process.env.KEPTDB_TEST_MODEL })
   memory.store({ name: 'handbook', source: 'test', text: 'Employees may work from home two days a week.\n\nThe canteen serves lunch at noon.' })

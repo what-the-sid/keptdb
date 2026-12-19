@@ -69,7 +69,7 @@ impl Stale {
 
 /// A path as it is stored: forward slashes, no leading "./". `None` if it
 /// is absolute or steps out of the root.
-fn clean(path: &str) -> Option<String> {
+pub(crate) fn clean(path: &str) -> Option<String> {
     let path = path.trim().replace('\\', "/");
     let path = path.trim_start_matches("./");
     let parts = Path::new(path).components().collect::<Vec<_>>();
@@ -77,6 +77,10 @@ fn clean(path: &str) -> Option<String> {
         return None;
     }
     Some(path.to_string())
+}
+
+pub(crate) fn hash_bytes(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
 }
 
 fn hash_file(file: &Path) -> Option<String> {

@@ -6,6 +6,8 @@
 
 mod ask;
 mod brief;
+mod suggest;
+pub use suggest::SUGGESTIONS;
 mod attributes;
 #[cfg(feature = "download")]
 pub mod download;
@@ -181,6 +183,12 @@ impl Engine {
     pub fn link_files(&mut self, name: &str, files: &[&str]) -> Result<Vec<String>> {
         let text = self.store.read_item(name)?.ok_or_else(|| format!("no note named '{name}'"))?;
         Ok(self.store.link_files(name, &self.files_root.clone(), files, &text)?)
+    }
+
+    /// Re-read every fact that has a probe and whose file changed, recording
+    /// any new value. Call it before answering; it is cheap when nothing changed.
+    pub fn recheck(&mut self, now: i64) -> Result<Vec<keptdb_core::ProbeResult>> {
+        Ok(self.store.check_probes(&self.files_root.clone(), now)?)
     }
 
     /// Why a passage may be out of date: the files it is linked to that

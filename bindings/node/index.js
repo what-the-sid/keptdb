@@ -58,9 +58,16 @@ class Memory {
   }
 
   /** Record the value of something that has one value at a time. Options: since, source, trust. */
-  set(subject, attribute, value, { since, source, trust = 'user' } = {}) {
+  set(subject, attribute, value, { since, source, trust = 'user', readFrom } = {}) {
     this.ensure(attribute, false)
-    return this.call('store', { subject, attribute, value: String(value), valid_from: since, source, trust }).fact
+    // readFrom: a file that states this value, or { file, pattern }. The fact is
+    // then read from the file again before every answer, so it follows the file.
+    return this.call('store', { subject, attribute, value: String(value), valid_from: since, source, trust, read_from: readFrom }).fact
+  }
+
+  /** Facts that are read from files, and any that could not be checked. */
+  probes() {
+    return this.call('probes', {})
   }
 
   /** Add a value to something that holds several. Options: since, source, trust. */
@@ -101,6 +108,8 @@ class Memory {
     // What a follow-up is about: this answer's subject and attribute, or the ones before.
     const about = { subject: reply.subject ?? before?.subject ?? null, attribute: reply.attribute ?? before?.attribute ?? null }
     Object.defineProperty(reply, 'about', { value: about, enumerable: false })
+    // answer.suggest(): other questions the store can answer about the same subject.
+    Object.defineProperty(reply, 'suggest', { value: (limit = 5) => (reply.subject ? this.suggest(reply.subject, { limit, after: reply }) : []), enumerable: false })
     // answer.ask('and in February?') keeps the context of this answer.
     Object.defineProperty(reply, 'ask', { value: (next, options = {}) => this.ask(next, { ...options, after: reply }), enumerable: false })
     return reply
@@ -117,6 +126,12 @@ class Memory {
   }
 
   /** Every taught wording, as { wording: attribute }. */
+  /** Questions the store can answer, newest facts first. about: a subject, or the words typed so far. */
+  suggest(about = '', { limit = 5, after } = {}) {
+    const skip = after && after.subject && after.attribute ? { subject: after.subject, attribute: after.attribute } : undefined
+    return this.call('suggest', { about, limit, after: skip })
+  }
+
   wordings() {
     return Object.fromEntries(this.call('wordings').map(w => [w.wording, w.attribute]))
   }

@@ -150,6 +150,7 @@ pub fn definitions() -> Value {
                 "definition": s("Only when adding a new attribute: one line saying what it means."),
                 "new_attribute": { "type": "boolean", "description": "Only after being told a new attribute looks like an existing one: true to add it anyway." },
                 "files": { "type": "array", "items": { "type": "string" }, "description": "For a document about code: the files it describes, as paths inside the project. Paths written in the text are linked by themselves. When a linked file later changes or is removed, the note comes back marked 'may_be_out_of_date'." },
+                "read_from": { "description": "For a fact that a file in the project states (a port, a version, a tool name in a config file): the file's path, or {file, pattern} where the pattern's first group captures the value. The fact is then re-read from the file before every answer, so it cannot go stale. With only a path, the pattern is worked out from the value, which must appear exactly once in the file." },
                 "source": s("Where this came from: a conversation, file, URL or tool."),
                 "trust": { "type": "string", "enum": ["user", "document", "tool", "web", "agent"], "description": "Who asserted it. A lower-trust source cannot replace a higher-trust fact; it is held as a conflict instead. Defaults to 'agent'." },
             }), json!([])),
@@ -211,6 +212,9 @@ impl Tools {
 
     /// Run one tool. `Err` is a message the agent can act on.
     pub fn call(&mut self, name: &str, args: &Value) -> ToolResult {
+        // Facts read from files are re-read first, so no tool answers with a
+        // value the file has since changed. A failure here must not fail the call.
+        let _ = self.engine.recheck(now_ms());
         match name {
             "store" => self.store(args),
             "search" => self.search(args),
@@ -254,6 +258,17 @@ impl Tools {
             "confirm" => {
                 let name = text(args, "name")?;
                 Ok(json!({ "name": name, "linked_files": self.engine.store.confirm_files(name, &self.engine.files_root.clone()).map_err(err)? }))
+            }
+            "probes" => Ok(json!(self.engine.store.probes().map_err(err)?.into_iter().map(|p| json!({ "subject": p.subject, "attribute": p.attribute, "file": p.path, "pattern": p.pattern, "could_not_check": p.problem() })).collect::<Vec<_>>())),
+            "unprobe" => Ok(json!({ "removed": self.engine.store.detach_probe(text(args, "subject")?, text(args, "attribute")?).map_err(err)? })),
+            "recheck" => Ok(json!(self.engine.recheck(now_ms()).map_err(err)?.into_iter().filter_map(|r| match r.outcome {
+                keptdb_core::Checked::Changed { from, to, held } => Some(json!({ "subject": r.subject, "attribute": r.attribute, "file": r.path, "was": from, "now": to, "held": held })),
+                _ => None,
+            }).collect::<Vec<_>>())),
+            "suggest" => {
+                let limit = args.get("limit").and_then(Value::as_u64).map_or(keptdb_search::SUGGESTIONS, |n| n as usize);
+                let after = args.get("after").and_then(|a| Some((a.get("subject")?.as_str()?, a.get("attribute")?.as_str()?)));
+                Ok(json!(self.engine.suggest(opt(args, "about").unwrap_or(""), limit, after, now_ms()).map_err(err)?))
             }
             "wordings" => Ok(json!(self.engine.store.wordings().map_err(err)?.into_iter().map(|(phrase, attribute, source)| json!({ "wording": phrase, "attribute": attribute, "source": source })).collect::<Vec<_>>())),
             _ => self.call(name, args),
@@ -354,7 +369,18 @@ impl Tools {
         } else {
             "recorded"
         };
-        Ok(json!({ "stored": "fact", "outcome": outcome, "fact": fact_json(&fact) }))
+        // 'read_from': from now on, read this fact from a file instead of trusting the copy.
+        let mut reads = Value::Null;
+        if let Some(from) = args.get("read_from") {
+            let (file, pattern) = match from {
+                Value::String(file) => (file.as_str(), None),
+                other => (other.get("file").and_then(Value::as_str).ok_or("'read_from' needs a 'file'")?, other.get("pattern").and_then(Value::as_str)),
+            };
+            let root = self.engine.files_root.clone();
+            let probe = self.engine.store.attach_probe(subject, attribute, file, pattern, &root, now_ms()).map_err(err)?;
+            reads = json!({ "file": probe.path, "pattern": probe.pattern });
+        }
+        Ok(json!({ "stored": "fact", "outcome": outcome, "fact": fact_json(&fact), "read_from": reads }))
     }
 
     fn search(&mut self, args: &Value) -> ToolResult {
@@ -437,6 +463,8 @@ impl Tools {
                 matched = Some(known);
             }
         }
+        let key = keptdb_core::norm(matched.as_deref().unwrap_or(subject));
+        let probe = store.probes().map_err(err)?.into_iter().find(|p| keptdb_core::norm(&p.subject) == key && p.attribute == attribute);
         let disputes: Vec<Value> = store
             .conflicts()
             .map_err(err)?
@@ -451,6 +479,8 @@ impl Tools {
             "values": answer.values(),
             "facts": answer.facts.iter().map(fact_json).collect::<Vec<_>>(),
             "disputed_by": disputes,
+            "read_from": probe.as_ref().map(|p| p.path.clone()),
+            "could_not_check": probe.as_ref().and_then(|p| p.problem()),
         }))
     }
 
@@ -481,7 +511,13 @@ impl Tools {
             keptdb_search::Via::Search => "search",
             keptdb_search::Via::Nothing => "nothing",
         };
+        // Other questions the store can answer about the same subject.
+        let also_ask = match (&asked.subject, &asked.attribute) {
+            (Some(subject), Some(attribute)) => self.engine.suggest(subject, 3, Some((subject, attribute)), time(args, "now")?.unwrap_or_else(now_ms)).map_err(err)?,
+            _ => Vec::new(),
+        };
         Ok(json!({
+            "also_ask": also_ask,
             "status": status, "answer": asked.answer, "yes": asked.yes, "subject": asked.subject, "learned": learned,
             "attribute": asked.attribute, "values": asked.values, "via": via,
             "facts": asked.facts.iter().map(fact_json).collect::<Vec<_>>(),

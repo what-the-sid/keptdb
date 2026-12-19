@@ -25,6 +25,8 @@ use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 mod content;
 mod links;
+mod probes;
+pub use probes::{infer_pattern, Checked, Probe, ProbeResult, ProbeState};
 pub use links::{detect_paths, FileLink, FileState, Stale, MAX_LINKS};
 mod time;
 pub use time::{date_to_ms, ms_to_date, parse_time, show_time};
@@ -333,6 +335,7 @@ impl Store {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(content::SCHEMA)?;
         conn.execute_batch(links::SCHEMA)?;
+        conn.execute_batch(probes::SCHEMA)?;
         Ok(Store { conn })
     }
 
@@ -562,6 +565,11 @@ impl Store {
     // ---- reads ------------------------------------------------------------
 
     /// What is true now for this key.
+    /// The key a subject is filed under, following its aliases.
+    pub(crate) fn subject_key(&self, subject: &str) -> Result<String> {
+        resolve_key(&self.conn, subject)
+    }
+
     pub fn fact(&self, subject: &str, attribute: &str) -> Result<Answer> {
         let facts = self.query(
             "subject_key = ?1 AND attribute = ?2 AND held = 0 AND valid_to IS NULL",

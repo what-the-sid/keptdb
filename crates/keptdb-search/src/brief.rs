@@ -72,6 +72,11 @@ impl Engine {
         for (item, stale) in self.store.stale_items(&self.files_root)?.iter().take(5) {
             out.push_str(&format!("May be out of date: {item} ({}).\n", stale.iter().map(|s| s.describe()).collect::<Vec<_>>().join(", ")));
         }
+        for probe in self.store.probes()? {
+            if let Some(problem) = probe.problem() {
+                out.push_str(&format!("Could not re-check {} {}: {problem}. The recorded value may be wrong.\n", probe.subject, probe.attribute));
+            }
+        }
         let mut left_out = 0;
         for (_, subject, facts) in &subjects {
             let mut by_attribute: Vec<(String, Vec<String>)> = Vec::new();

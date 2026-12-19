@@ -51,6 +51,7 @@ Yes. KeptDB is built on SQLite, and none of this is magic. It is the part you wo
 | A record of why each value is believed, and a way to take a write back | Every write is logged with its source and the rule applied; any write can be undone |
 | Turning a plain question into the right lookup | `ask` finds the subject, the attribute and the date in the question, with no language model |
 | Noticing that a note about code is stale | A note is linked to the files it names; when one changes or is deleted, the note comes back marked "may be out of date" |
+| Keeping a fact about code correct after the code changes | A fact can be read from the file that states it; when the file changes, the new value is recorded and the old one becomes history |
 | A way for a model to know that something is not known | Lookups return `found`, `not_recorded` or `conflicting` |
 | Search over notes and documents, by meaning, with versions | Built in, in the same file, with no vector database |
 | Tools so an AI agent can use all of it | A ready server for Claude Code, Cursor and other MCP clients |
@@ -89,6 +90,16 @@ then.ask("what about her allergies?")             # still Maya
 ```
 
 Each answer carries only a subject and an attribute forward, so a chain stays as exact as a single question. Naming someone or something new moves the conversation on to it.
+
+**`suggest`** lists questions the store can answer, for a search box that completes as someone types, or for "you could also ask" under an answer. Each one is checked with `ask` before it is offered, so none comes back "not recorded":
+
+```python
+memory.suggest()                      # ["What is Maya's city?", "What is Maya's allergy?", "What is Maya's diet?"]
+memory.suggest("what is maya's d")    # ["What is Maya's diet?"]
+
+answer = memory.ask("Is Maya vegan now?")
+answer.suggest()                      # ["What is Maya's city?", "What is Maya's allergy?"]
+```
 
 **`teach`** fixes a wording `ask` did not understand. It learns it once, for every subject, as an ordinary record you can list and remove:
 
@@ -234,6 +245,14 @@ The 8 it declined were rewordings too far from the stored names, such as "who is
 | Searching 1,000,000 passages | 2.3 ms |
 | Saving, safely flushed to disk | 243 per second (8,486 in fast mode) |
 | Size | 10 MB program, 30 MB optional model, about 80 MB of memory |
+
+| A project changed in 12 steps (edits, a branch switch and back, a rename, deleted files), 3 facts checked after each | Plain facts | Facts read from files |
+|---|---|---|
+| Right | 12 of 36 | **30 of 36** |
+| Wrong, with a warning | 0 | 6 |
+| Wrong, with no warning | 24 | **0** |
+
+The 6 warnings are the rename and the deleted files, where the value can no longer be read and KeptDB says so instead of guessing. Of 33 checks, 20 were skipped because the file had not changed and 5 reused an earlier reading of the same content (the branch switch).
 
 These are small test sets of our own, good for showing that the parts work. KeptDB has not yet been run on public benchmarks. Method and raw output: [bench/README.md](bench/README.md).
 

@@ -78,6 +78,27 @@ Both commands print nothing and succeed when the memory file does not exist or a
 
 This has been checked against Claude Code's documented hook format and run by hand with that input. It has not yet been measured inside live agent sessions.
 
+**Facts that follow the code.** Some facts are copies of something a file already says: a port, a version, the name of the test runner. Tell KeptDB which file, and it reads the value from there before every answer.
+
+```python
+memory.set("orion", "api_port", 8080, read_from="src/config.ts")
+
+# Later, someone edits the file to say PORT = 9090.
+memory.get("orion", "api_port")              # '9090'
+memory.history("orion", "api_port")          # 8080, then 9090, each with its date
+```
+
+An agent does the same with the `store` tool's `read_from` field; on the command line it is `keptdb <file> probe orion api_port src/config.ts`.
+
+How it works, with no language model:
+
+- **Finding the value.** KeptDB looks for the value in the file. It must appear exactly once. The words before it on that line (`export const PORT =`) become the pattern, so the same place is found after the value changes. If the value appears twice or not at all, nothing is guessed: give a pattern yourself, `read_from=("src/config.ts", r"PORT = (\d+)")`.
+- **When the file changes.** The new value is recorded as a fact from that moment, with the source "read from src/config.ts". The old value is ended, not deleted. The file speaks with the trust of whoever pointed at it.
+- **When it cannot be read.** If the file is deleted or the line is rewritten so the pattern no longer fits, the last value is kept and every answer carries `could_not_check` with the reason. It recovers by itself if the line comes back.
+- **Cost.** What a pattern read is remembered by the file's content, not by the time. An unchanged file is not parsed. Switching to another branch and back reuses the earlier readings.
+
+Limits: one value per fact; the file is matched as text, so a constant that is renamed needs a new pattern; files above 4 MB are not read.
+
 **Notes that know when the code moved on.** A note about code is only safe while that code is unchanged. When a note is stored, the file paths written in it are linked to it, with a fingerprint of each file's content. The agent can also name files in the `store` tool's `files` field, for a note that does not mention them.
 
 ```console

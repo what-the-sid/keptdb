@@ -19,15 +19,19 @@ export interface StoreArguments {
 export class Memory {
   constructor(path: string, options?: { model?: string })
   define(attribute: string, description?: string, options?: { many?: boolean }): void
-  set(subject: string, attribute: string, value: string | number, options?: { since?: When; source?: string; trust?: Trust }): Reply
+  /** readFrom: a file that states this value, or { file, pattern }. The fact then follows the file. */
+  set(subject: string, attribute: string, value: string | number, options?: { since?: When; source?: string; trust?: Trust; readFrom?: string | { file: string; pattern?: string } }): Reply
+  probes(): { subject: string; attribute: string; file: string; pattern: string; could_not_check: string | null }[]
   add(subject: string, attribute: string, value: string | number, options?: { since?: When; source?: string; trust?: Trust }): Reply
   remove(subject: string, attribute: string, value: string | number, options?: { since?: When }): boolean
   get(subject: string, attribute: string, options?: { at?: When }): string | string[] | null
   history(subject: string, attribute: string): { value: string; since: When; until: When | null; source: string; trust: Trust }[]
   teach(wording: string, attribute: string, options?: { source?: string }): string
   unteach(wording: string): boolean
+  /** Questions the store can answer. about: a subject, or the words typed so far. An answer from ask also has suggest(). */
+  suggest(about?: string, options?: { limit?: number; after?: unknown }): string[]
   wordings(): Record<string, string>
-  ask(question: string, options?: { now?: When; means?: string; after?: unknown }): { ask(question: string, options?: { now?: When }): any; answer: string; status: string; yes: boolean | null; values: string[]; subject: string | null; attribute: string | null; via: string; facts: Reply[]; held: Reply[]; passages: string[] }
+  ask(question: string, options?: { now?: When; means?: string; after?: unknown }): { ask(question: string, options?: { now?: When }): any; suggest(limit?: number): string[]; also_ask: string[]; answer: string; status: string; yes: boolean | null; values: string[]; subject: string | null; attribute: string | null; via: string; facts: Reply[]; held: Reply[]; passages: string[] }
   why(subject: string, attribute: string): string
   save(name: string, text: string, options?: { files?: string[]; source?: string; trust?: Trust }): number
   stale(): Record<string, string[]>

@@ -253,6 +253,53 @@ fn a_note_is_marked_when_a_file_it_names_changes() {
 }
 
 #[test]
+fn a_fact_read_from_a_file_follows_the_file() {
+    let t = Temp::new("probes");
+    let mut tools = tools(&t);
+    let project = t.0.with_extension("project");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("src/config.ts"), "export const PORT = 8080;\n").unwrap();
+    tools.engine.files_root = project.clone();
+
+    let stored = ok(&mut tools, "store", json!({ "subject": "orion", "attribute": "api_port", "value": "8080", "cardinality": "one", "definition": "the port the API listens on", "read_from": "src/config.ts" }));
+    assert_eq!(stored["read_from"]["file"], "src/config.ts");
+    assert_eq!(ok(&mut tools, "fact", json!({ "subject": "orion", "attribute": "api_port" }))["values"], json!(["8080"]));
+
+    // The file changes; every tool answers with the new value, and the old one is history.
+    std::fs::write(project.join("src/config.ts"), "export const PORT = 9090;\n").unwrap();
+    let fact = ok(&mut tools, "fact", json!({ "subject": "orion", "attribute": "api_port" }));
+    assert_eq!((&fact["values"], &fact["read_from"], &fact["could_not_check"]), (&json!(["9090"]), &json!("src/config.ts"), &Value::Null));
+    assert_eq!(fact["facts"][0]["source"], "read from src/config.ts");
+    assert!(ok(&mut tools, "ask", json!({ "question": "What is orion's api port?" }))["answer"].as_str().unwrap().contains("9090"));
+    let timeline = ok(&mut tools, "timeline", json!({ "subject": "orion", "attribute": "api_port" })).to_string();
+    assert!(timeline.contains("8080") && timeline.contains("9090"), "{timeline}");
+
+    // The constant is renamed: the value is kept, with a warning.
+    std::fs::write(project.join("src/config.ts"), "export const API_PORT = 7000;\n").unwrap();
+    let fact = ok(&mut tools, "fact", json!({ "subject": "orion", "attribute": "api_port" }));
+    assert_eq!((&fact["values"], &fact["could_not_check"]), (&json!(["9090"]), &json!("src/config.ts no longer says it the way it did")));
+
+    // A value that is not in the file is refused, and an explicit pattern is accepted.
+    assert!(tools.call("store", &json!({ "subject": "orion", "attribute": "host", "value": "example.org", "cardinality": "one", "definition": "host", "read_from": "src/config.ts" })).is_err());
+    let stored = ok(&mut tools, "store", json!({ "subject": "orion", "attribute": "api_port", "value": "7000", "read_from": { "file": "src/config.ts", "pattern": "API_PORT = (\\d+)" } }));
+    assert_eq!(stored["read_from"]["pattern"], "API_PORT = (\\d+)");
+    assert_eq!(tools.call_from_code("probes", &json!({})).unwrap()[0]["could_not_check"], Value::Null);
+    let _ = std::fs::remove_dir_all(&project);
+}
+
+#[test]
+fn an_answer_comes_with_other_questions_to_ask() {
+    let t = Temp::new("suggest");
+    let mut tools = tools(&t);
+    for (attribute, value) in [("diet", "vegan"), ("city", "Pune")] {
+        ok(&mut tools, "store", json!({ "subject": "Maya", "attribute": attribute, "value": value, "cardinality": "one", "definition": attribute }));
+    }
+    assert_eq!(ok(&mut tools, "ask", json!({ "question": "What is Maya's diet?" }))["also_ask"], json!(["What is Maya's city?"]));
+    assert_eq!(tools.call_from_code("suggest", &json!({ "about": "maya c" })).unwrap(), json!(["What is Maya's city?"]));
+    assert_eq!(ok(&mut tools, "ask", json!({ "question": "Where is the moon?" }))["also_ask"], json!([]));
+}
+
+#[test]
 fn ask_is_a_tool_for_agents() {
     let t = Temp::new("ask");
     let mut tools = tools(&t);

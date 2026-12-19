@@ -46,7 +46,18 @@ class Answer(str):
         answer.facts = reply["facts"]
         answer.held = reply["held"]
         answer.passages = reply["passages"]
+        answer.also_ask = reply.get("also_ask", [])
         return answer
+
+    def suggest(self, limit=5):
+        """Other questions the store can answer about the same subject.
+
+            answer = memory.ask("What is Maya's diet?")
+            answer.suggest()      # ["What are Maya's allergies?", "What is Maya's city?"]
+        """
+        if not self.subject:
+            return []
+        return self._memory.suggest(self.subject, limit=limit, after=self)
 
     def ask(self, question, *, now=None):
         """A follow-up question, keeping the context of this answer.
@@ -110,7 +121,7 @@ class Memory:
         self._call("define", attribute=attribute, many=many, definition=description)
         self._kinds[attribute] = many
 
-    def set(self, subject, attribute, value, *, since=None, source=None, trust="user"):
+    def set(self, subject, attribute, value, *, since=None, source=None, trust="user", read_from=None):
         """Record the value of something that has one value at a time.
 
         A newer value replaces the older one, which stays in the history.
@@ -118,10 +129,29 @@ class Memory:
         trust: "user", "document", "tool", "web" or "agent". A less trusted
         source cannot replace a more trusted one; its claim is held instead.
         Returns the recorded fact; fact["held"] is True if it was not believed.
+
+        read_from: for a value that a file states, such as a port in a config
+        file: the file's path, or (path, pattern) where the pattern's first
+        group captures the value. The fact is then read from the file again
+        before every answer, so it follows the file:
+
+            memory.set("orion", "api_port", 8080, read_from="src/config.ts")
+            # ... someone edits the file to say 9090 ...
+            memory.get("orion", "api_port")     # '9090'
+
+        With only a path, the pattern is worked out from the value, which
+        must appear exactly once in the file.
         """
         self._ensure(attribute, many=False)
+        if isinstance(read_from, (tuple, list)):
+            read_from = {"file": read_from[0], "pattern": read_from[1]}
         return self._call("store", subject=subject, attribute=attribute, value=str(value),
-                          valid_from=since, source=source, trust=trust)["fact"]
+                          valid_from=since, source=source, trust=trust, read_from=read_from)["fact"]
+
+    def probes(self):
+        """Facts that are read from files: subject, attribute, file, pattern,
+        and could_not_check when the file is gone or no longer matches."""
+        return self._call("probes")
 
     def add(self, subject, attribute, value, *, since=None, source=None, trust="user"):
         """Add a value to something that holds several, such as allergies."""
@@ -198,6 +228,21 @@ class Memory:
     def unteach(self, wording):
         """Forget a taught wording. Returns whether it was known."""
         return self._call("unteach", wording=wording)["forgotten"]
+
+    def suggest(self, about="", *, limit=5, after=None):
+        """Questions the store can answer, newest facts first.
+
+            memory.suggest()                # ["What is Maya's diet?", ...]
+            memory.suggest("what is may")   # narrowed as someone types
+
+        about: a subject, or the words typed so far. Each suggestion is
+        checked with ask before it is offered, so none comes back
+        "not recorded". after: an answer, to leave out what it just answered.
+        """
+        skip = None
+        if after is not None and getattr(after, "subject", None) and getattr(after, "attribute", None):
+            skip = {"subject": after.subject, "attribute": after.attribute}
+        return self._call("suggest", about=about, limit=limit, after=skip)
 
     def wordings(self):
         """Every taught wording, as {wording: attribute}."""
