@@ -5,10 +5,12 @@
 //! runs only when no passage contains every word of the query.
 
 mod attributes;
+#[cfg(feature = "download")]
+pub mod download;
 mod embed;
 mod vectors;
 
-#[cfg(feature = "model2vec")]
+#[cfg(any(feature = "model2vec", feature = "model2vec-local"))]
 pub use embed::Model2Vec;
 pub use embed::{Embedder, HashEmbedder};
 pub use attributes::similar_attributes;
@@ -77,8 +79,10 @@ pub struct SearchResult {
 
 pub struct Engine {
     pub store: Store,
-    vectors: VectorIndex,
-    embedder: Box<dyn Embedder>,
+    db: PathBuf,
+    /// The embedder and its vector files. `None` while no model is loaded:
+    /// search then uses keywords only, and stored passages wait to be embedded.
+    meaning: Option<(VectorIndex, Box<dyn Embedder>)>,
 }
 
 /// Where the vector files for a database and embedder live.
@@ -92,26 +96,65 @@ impl Engine {
     /// Open a database with an embedder, and embed any passages that do not
     /// have vectors yet.
     pub fn open(db: impl AsRef<Path>, embedder: Box<dyn Embedder>) -> Result<Engine> {
-        let store = Store::open(&db)?;
-        let vectors = VectorIndex::open(vector_dir(db.as_ref(), &embedder.name()), &embedder.name(), embedder.dim())?;
-        let mut engine = Engine { store, vectors, embedder };
-        engine.sync()?;
+        let mut engine = Engine::open_keyword_only(db)?;
+        engine.attach(embedder)?;
         Ok(engine)
     }
 
+    /// Open a database without an embedder. Search uses keywords only until
+    /// [`Engine::attach`] is called.
+    pub fn open_keyword_only(db: impl AsRef<Path>) -> Result<Engine> {
+        Engine::with_store(Store::open(&db)?, db)
+    }
+
+    /// Wrap a store that is already open. `db` is its file, which decides
+    /// where vector files go.
+    pub fn with_store(store: Store, db: impl AsRef<Path>) -> Result<Engine> {
+        Ok(Engine { store, db: db.as_ref().to_path_buf(), meaning: None })
+    }
+
+    /// Start using an embedder: open its vector files and embed every passage
+    /// stored since it was last attached. Returns how many were embedded.
+    pub fn attach(&mut self, embedder: Box<dyn Embedder>) -> Result<usize> {
+        let vectors = VectorIndex::open(vector_dir(&self.db, &embedder.name()), &embedder.name(), embedder.dim())?;
+        self.meaning = Some((vectors, embedder));
+        self.sync()
+    }
+
+    /// Stop using the embedder and release its memory. The vector files stay
+    /// on disk. Returns false if none was attached.
+    pub fn detach(&mut self) -> bool {
+        self.meaning.take().is_some()
+    }
+
+    /// How many stored passages the named embedder has not embedded yet.
+    /// Works whether or not it is attached, without loading it.
+    pub fn waiting_for(&self, embedder: &str, dim: usize) -> Result<usize> {
+        let last = match &self.meaning {
+            Some((vectors, e)) if e.name() == embedder => vectors.last_id(),
+            _ => VectorIndex::open(vector_dir(&self.db, embedder), embedder, dim)?.last_id(),
+        };
+        Ok(self.store.passages_after_count(last)?)
+    }
+
+    pub fn has_embedder(&self) -> bool {
+        self.meaning.is_some()
+    }
+
     /// Embed passages that are stored but not yet in the vector index.
-    /// Returns how many were added.
+    /// Returns how many were added; none when no embedder is attached.
     pub fn sync(&mut self) -> Result<usize> {
+        let Some((vectors, embedder)) = self.meaning.as_mut() else { return Ok(0) };
         let mut added = 0;
         loop {
-            let batch = self.store.passages_after(self.vectors.last_id(), 256)?;
+            let batch = self.store.passages_after(vectors.last_id(), 256)?;
             if batch.is_empty() {
                 return Ok(added);
             }
             let texts: Vec<String> = batch.iter().map(|(_, text)| text.clone()).collect();
-            let vectors = self.embedder.embed(&texts);
-            let records: Vec<(i64, Vec<f32>)> = batch.iter().map(|(id, _)| *id).zip(vectors).collect();
-            self.vectors.append(&records)?;
+            let embedded = embedder.embed(&texts);
+            let records: Vec<(i64, Vec<f32>)> = batch.iter().map(|(id, _)| *id).zip(embedded).collect();
+            vectors.append(&records)?;
             added += records.len();
         }
     }
@@ -126,24 +169,26 @@ impl Engine {
     /// Attributes already in the catalogue that may mean the same as a
     /// proposed one, closest first.
     pub fn similar_attributes(&self, name: &str, definition: &str) -> Result<Vec<(String, f32)>> {
+        let Some((_, embedder)) = &self.meaning else { return Ok(vec![]) };
         let existing: Vec<(String, String)> = self.store.attributes()?.into_iter().map(|(n, _, d)| (n, d)).collect();
-        Ok(similar_attributes(self.embedder.as_ref(), &existing, name, definition))
+        Ok(similar_attributes(embedder.as_ref(), &existing, name, definition))
     }
 
-    /// The name of the embedder in use.
+    /// The name of the embedder in use; "none" when there is none.
     pub fn embedder_name(&self) -> String {
-        self.embedder.name()
+        self.meaning.as_ref().map_or_else(|| "none".to_string(), |(_, e)| e.name())
     }
 
     pub fn vector_count(&self) -> usize {
-        self.vectors.len()
+        self.meaning.as_ref().map_or(0, |(v, _)| v.len())
     }
 
     fn semantic(&self, query: &str, limit: usize) -> Result<Vec<PassageHit>> {
-        let Some(vector) = self.embedder.embed(&[query.to_string()]).pop() else { return Ok(vec![]) };
+        let Some((vectors, embedder)) = &self.meaning else { return Ok(vec![]) };
+        let Some(vector) = embedder.embed(&[query.to_string()]).pop() else { return Ok(vec![]) };
         let mut hits = Vec::new();
         // Ask for extra: some vectors belong to passages that are no longer current.
-        for (id, score) in self.vectors.search(&vector, limit * 4, (limit * 40).max(200)) {
+        for (id, score) in vectors.search(&vector, limit * 4, (limit * 40).max(200)) {
             for mut hit in self.store.locate_passage(id)? {
                 hit.score = score as f64;
                 hits.push(hit);
@@ -165,6 +210,9 @@ impl Engine {
         };
         let (path, mut hits, mut weak) = if opts.mode == Mode::Keyword || (opts.mode == Mode::Auto && !exact.is_empty()) {
             (Path_::Keyword, exact, false)
+        } else if self.meaning.is_none() {
+            // No embedder: passages holding only some of the words are leads, not answers.
+            (Path_::Keyword, self.store.search_passages(query, Match::Any, wide)?, true)
         } else if opts.mode == Mode::Semantic {
             let hits = self.semantic(query, wide)?;
             let weak = hits.first().is_some_and(|h| h.score < opts.weak_below as f64);

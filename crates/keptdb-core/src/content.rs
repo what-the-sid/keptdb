@@ -587,6 +587,11 @@ impl Store {
         Ok(out)
     }
 
+    /// How many passages have an id above `after`.
+    pub fn passages_after_count(&self, after: i64) -> Result<usize> {
+        Ok(self.conn.query_row("SELECT count(*) FROM passages WHERE id > ?1", [after], |r| r.get::<_, i64>(0))? as usize)
+    }
+
     /// Passages with an id above `after`, in id order. Passage ids only grow,
     /// so a derived index can catch up by remembering the last id it has.
     pub fn passages_after(&self, after: i64, limit: usize) -> Result<Vec<(i64, String)>> {

@@ -304,6 +304,7 @@ Version 0.1, for desktops and servers. Known limits:
 |---|---|
 | [Quick start](docs/QUICKSTART.md) | Five minutes with the command-line tool |
 | [Python](bindings/python/README.md), [Node.js](bindings/node/README.md) | The language packages |
+| [Mobile](docs/MOBILE.md) | Swift and Kotlin bindings: what works and what is not built yet |
 | [Internals](docs/INTERNALS.md) | Crates, search, extraction, corrections, durability |
 | [File format](docs/FORMAT.md) | Every table, readable with plain `sqlite3` |
 | [Benchmarks](bench/README.md) | How the numbers were measured |

@@ -1,0 +1,26 @@
+[package]
+name = "keptdb-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Swift and Kotlin interface for KeptDB, generated with UniFFI."
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+keptdb-core = { version = "0.1.0", path = "../keptdb-core" }
+keptdb-search = { version = "0.1.0", path = "../keptdb-search", features = ["model2vec-local", "download"] }
+uniffi = "0.33"
+
+[features]
+# Build the tool that writes the Swift and Kotlin files.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]

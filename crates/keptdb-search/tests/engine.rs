@@ -207,3 +207,27 @@ fn scan_speed() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+#[test]
+fn an_engine_without_an_embedder_searches_by_keyword_and_catches_up_when_one_is_attached() {
+    let t = Temp::new("detached");
+    let mut e = Engine::open_keyword_only(&t.0).unwrap();
+    e.store_item("handbook", "Office hours are nine to five.\n\nLunch is served at noon.", StoreOptions::default()).unwrap();
+    assert!(!e.has_embedder());
+    assert_eq!(e.vector_count(), 0);
+
+    // Every word present: found. Only some words present: a lead, not an answer.
+    let exact = e.search("office hours", &SearchOptions::default()).unwrap();
+    assert_eq!((exact.status, exact.path), (SearchStatus::Found, Path_::Keyword));
+    let partial = e.search("office parking", &SearchOptions::default()).unwrap();
+    assert_eq!((partial.status, partial.hits.len()), (SearchStatus::WeakMatch, 1));
+    assert_eq!(e.search("quarterly revenue", &SearchOptions::default()).unwrap().status, SearchStatus::NotRecorded);
+
+    // Attaching embeds what was stored meanwhile; detaching keeps the files.
+    assert_eq!(e.attach(Box::new(HashEmbedder::default())).unwrap(), 2);
+    assert_eq!(e.vector_count(), 2);
+    assert!(e.detach());
+    e.store_item("menu", "Soup of the day is tomato.", StoreOptions::default()).unwrap();
+    assert_eq!(e.attach(Box::new(HashEmbedder::default())).unwrap(), 1);
+    assert_eq!(e.vector_count(), 3);
+}

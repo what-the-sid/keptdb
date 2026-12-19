@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/keptdb-core", "crates/keptdb-cli", "crates/keptdb-search", "crates/keptdb-mcp", "crates/keptdb-extract"]
+members = ["crates/keptdb-core", "crates/keptdb-cli", "crates/keptdb-search", "crates/keptdb-mcp", "crates/keptdb-extract", "crates/keptdb-ffi"]
 # The language packages are built by their own tools (see bindings/).
 exclude = ["bindings"]
 
