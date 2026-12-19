@@ -124,6 +124,18 @@ class Memory:
         return [{"value": f["value"], "since": f["valid_from"], "until": f["valid_to"],
                  "source": f["source"], "trust": f["trust"]} for f in facts if not f["held"]]
 
+    def why(self, subject, attribute):
+        """In plain words: what is believed, since when, on whose word, and
+        which claims were not believed. Returns text, one line per value."""
+        if self._many(attribute) is None:
+            return "nothing recorded"
+        answer = self._call("fact", subject=subject, attribute=attribute)
+        lines = [f"{f['value']}: since {f['valid_from']}, from {f['trust']} ({f['source'] or 'no source given'})"
+                 for f in answer.get("facts", [])]
+        lines += [f"not believed: {d['value']}, from {d['trust']} ({d['source'] or 'no source given'}): "
+                  + d["rule"].replace("held: ", "") for d in answer.get("disputed_by", [])]
+        return "\n".join(lines) or "nothing recorded"
+
     def save(self, name, text, *, source=None, trust="document"):
         """Store a document, or a new version of it. Returns its version number."""
         return self._call("store", name=name, text=text, source=source, trust=trust)["version"]

@@ -66,6 +66,13 @@ def check_short_calls(folder):
     assert memory.remove("maya", "allergy", "shellfish") and memory.get("maya", "allergy") == ["peanuts"]
     guess = memory.set("maya", "city", "Paris", since="2026-01-01", trust="agent", source="a guess")
     assert guess["held"] and memory.get("maya", "city") == "Pune"
+    assert memory.why("maya", "city").splitlines() == [
+        "Pune: since 2025-06-01, from user (no source given)",
+        "not believed: Paris, from agent (a guess): lower trust than the fact it disputes"]
+    assert memory.why("maya", "employer") == "nothing recorded"
+    # News about the past takes its place in the past.
+    memory.set("maya", "city", "Goa", since="2024-09-01")
+    assert memory.get("maya", "city") == "Pune" and memory.get("maya", "city", at="2025-01-01") == "Goa"
     for wrong in (lambda: memory.add("maya", "city", "Goa"), lambda: memory.set("maya", "allergy", "dust")):
         try:
             wrong()

@@ -27,6 +27,7 @@ test('the short calls: set, add, get, history, save, find', () => {
   const guess = memory.set('maya', 'city', 'Paris', { since: '2026-01-01', trust: 'agent', source: 'a guess' })
   assert.equal(guess.held, true)
   assert.equal(memory.get('maya', 'city'), 'Pune')
+  assert.match(memory.why('maya', 'city'), /^Pune: since 2025-06-01, from user .*\nnot believed: Paris, from agent \(a guess\): lower trust/)
   assert.throws(() => memory.add('maya', 'city', 'Goa'), /one value at a time/)
   assert.throws(() => memory.set('maya', 'allergy', 'dust'), /several values/)
   assert.equal(memory.save('notes', 'Maya likes long walks.\n\nHer dog is called Biscuit.'), 1)

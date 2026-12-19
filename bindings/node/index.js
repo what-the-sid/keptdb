@@ -90,6 +90,17 @@ class Memory {
       .map(f => ({ value: f.value, since: f.valid_from, until: f.valid_to, source: f.source, trust: f.trust }))
   }
 
+  /** In plain words: what is believed, since when, on whose word, and which claims were not believed. */
+  why(subject, attribute) {
+    if (this.many(attribute) === undefined) return 'nothing recorded'
+    const answer = this.call('fact', { subject, attribute })
+    const lines = (answer.facts ?? []).map(f => `${f.value}: since ${f.valid_from}, from ${f.trust} (${f.source || 'no source given'})`)
+    for (const d of answer.disputed_by ?? []) {
+      lines.push(`not believed: ${d.value}, from ${d.trust} (${d.source || 'no source given'}): ${d.rule.replace('held: ', '')}`)
+    }
+    return lines.join('\n') || 'nothing recorded'
+  }
+
   /** Store a document, or a new version of it. Returns its version number. */
   save(name, text, { source, trust = 'document' } = {}) {
     return this.call('store', { name, text, source, trust }).version

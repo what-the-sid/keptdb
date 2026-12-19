@@ -26,6 +26,7 @@ memory.history("maya", "city")                # both values, with dates
 | `remove(subject, attribute, value)` | Say a value stopped being true |
 | `get(subject, attribute, at=None)` | The value now or on a date: a value or `None`, or a list |
 | `history(subject, attribute)` | Every value, with the dates it held |
+| `why(subject, attribute)` | In plain words: what is believed, on whose word, and what was not believed |
 | `save(name, text)` | Store a document, or a new version of it |
 | `find(query, limit=5)` | The passages that best match, as text |
 | `define(attribute, description, many=False)` | Optional: describe an attribute before using it |

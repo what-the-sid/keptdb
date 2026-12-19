@@ -1,63 +1,91 @@
 # KeptDB
 
-**Memory for AI apps that knows what is still true.**
+**Memory for AI apps that decides what is still true.**
 
-In January, Maya tells your assistant she is vegetarian. In March she says she has gone vegan.
+Saving what an assistant learns is easy; any database does that. The hard part is that an assistant learns things in a mess: out of order, from sources that disagree, mixed in with its own guesses. Something has to decide what to believe. KeptDB is that something.
 
-Ask an ordinary AI memory "what does Maya eat?" and it finds both sentences, because both match. The model picks one. Sometimes it picks the old one.
-
-KeptDB gives one answer: **vegan**. It also remembers that she was vegetarian until March, and it says "I don't know" when you ask something she never told it.
+Here are four things an assistant learns about Maya, in the order they arrive:
 
 ```python
 from keptdb import Memory
 
 memory = Memory("memory.db")                 # one file, no server
 
-memory.set("maya", "diet", "vegetarian", since="2026-01-10")
-memory.set("maya", "diet", "vegan",      since="2026-03-02")   # she changed
+# January. Maya says she is vegetarian.
+memory.set("maya", "diet", "vegetarian",  since="2026-01-10", source="Maya, in chat")
 
-memory.get("maya", "diet")                   # 'vegan'        what is true now
-memory.get("maya", "diet", at="2026-02-01")  # 'vegetarian'   what was true then
-memory.get("maya", "employer")               # None           never told, so no guess
+# March. Maya says she has gone vegan.
+memory.set("maya", "diet", "vegan",       since="2026-03-02", source="Maya, in chat")
+
+# April. Maya mentions that back in February she ate fish for a while.
+memory.set("maya", "diet", "pescatarian", since="2026-02-01", source="Maya, in chat")
+
+# April. She opens a keto recipe, and the model concludes she is on a keto diet.
+memory.set("maya", "diet", "keto",        since="2026-04-01", source="she opened a keto recipe",
+           trust="agent")
 ```
 
-It is a library, like SQLite: everything lives in one file inside your app. No server, no GPU, no API key, and it works offline.
+Now ask: **what does Maya eat?**
 
-## How it works: three ideas
-
-Everything KeptDB does follows from these.
-
-**1. A fact is who, what and a value.** `maya`, `diet`, `vegan`. Some things have one value at a time, and some have several. You say which by the call you use:
+| | Answer | Why |
+|---|---|---|
+| A database table, newest row wins | **keto** | The model's guess was written last |
+| Text search over the chat history | all four | Every sentence matches; the model has to pick |
+| **KeptDB** | **vegan** | See below |
 
 ```python
-memory.set("maya", "diet", "vegan")          # one at a time: replaces 'vegetarian'
-memory.add("maya", "allergy", "peanuts")     # several: joins the list
+memory.get("maya", "diet")
+# 'vegan'
+
+memory.history("maya", "diet")
+# vegetarian    2026-01-10 → 2026-02-01
+# pescatarian   2026-02-01 → 2026-03-02     late news, filed where it belongs
+# vegan         2026-03-02 → still true
+
+print(memory.why("maya", "diet"))
+# vegan: since 2026-03-02, from user (Maya, in chat)
+# not believed: keto, from agent (she opened a keto recipe): lower trust than the fact it disputes
+
+memory.get("maya", "employer")
+# None      nobody said, so it does not guess
+```
+
+Nothing was thrown away. The guess is on record as a guess, the February detail is in February, and every answer can say where it came from.
+
+## Could I build this on a plain database?
+
+Yes. KeptDB is built on SQLite, and none of this is magic. It is the part you would have to write, and get right, on top of the database:
+
+| You would write | KeptDB does |
+|---|---|
+| What happens when a new value arrives for something that has one value | The old value gets an end date; nothing is deleted |
+| What happens when news about the past arrives late | It is placed by the date it was true, not the date it was written |
+| What happens when sources disagree | A weaker source (`agent`, `web`) cannot replace a stronger one (`user`, `document`, `tool`); its claim is held until someone settles it |
+| A record of why each value is believed, and a way to take a write back | Every write is logged with its source and the rule applied; any write can be undone |
+| A way for a model to know that something is not known | Lookups return `found`, `not_recorded` or `conflicting` |
+| Search over notes and documents, by meaning, with versions | Built in, in the same file, with no vector database |
+| Tools so an AI agent can use all of it | A ready server for Claude Code, Cursor and other MCP clients |
+
+If your app only needs the latest value of a setting, use a plain table. KeptDB is for memory that changes, comes from several sources, and has to be trusted by a model.
+
+It is a library, like SQLite: one file inside your app. No server, no GPU, no API key, and it works offline.
+
+## The calls
+
+**`set` and `add`.** Some things have one value at a time and some have several. You say which by the call you use.
+
+```python
+memory.set("maya", "city", "Bengaluru")      # one at a time: a new value replaces it
+memory.add("maya", "allergy", "peanuts")     # several: a new value joins the list
 memory.add("maya", "allergy", "shellfish")
 
 memory.get("maya", "allergy")                # ['peanuts', 'shellfish']
+memory.get("maya", "diet", at="2026-02-15")  # 'pescatarian'   any date in the past
 ```
 
-**2. Every fact has a date.** A new value does not erase the old one; it ends it. So you can always ask about the past.
+Both take `since` (when it became true), `source`, and `trust`: `user`, `document`, `tool`, `web` or `agent`.
 
-```python
-memory.history("maya", "diet")
-# vegetarian   2026-01-10 → 2026-03-02
-# vegan        2026-03-02 → still true
-```
-
-**3. Every fact has a source, and sources are not equal.** What the user said beats what a model guessed. A weaker source cannot overwrite a stronger one; its claim is kept on hold instead.
-
-```python
-guess = memory.set("maya", "diet", "keto", trust="agent",    # the model's guess
-                   source="she opened a keto recipe")
-
-guess["held"]                # True      saved, but not believed
-memory.get("maya", "diet")   # 'vegan'   what Maya said still stands
-```
-
-Trust runs `user` > `document` > `tool` > `web` and `agent`.
-
-**Plus search, for everything that is not a fact.** Save notes and documents, and find them by meaning, not only by matching words.
+**`save` and `find`.** For everything that is not a fact: notes and documents, found by meaning and not only by matching words.
 
 ```python
 memory = Memory("memory.db", model="minishlab/potion-base-8M")   # optional 30 MB model
@@ -68,7 +96,7 @@ memory.find("how long should a recipe take")
 # ['Maya cooks for four on Sundays and likes meals under 40 minutes.']
 ```
 
-That is the whole library. The **[tutorial](docs/TUTORIAL.md)** builds a complete assistant from these pieces in eight steps.
+The **[tutorial](docs/TUTORIAL.md)** builds a complete assistant from these calls in eight steps.
 
 ## What people build with it
 
