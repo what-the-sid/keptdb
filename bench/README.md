@@ -18,6 +18,7 @@ Results go to `bench/results/<date>/`. `machine.txt` records the machine.
 | `scan-speed.txt` | Query time over 1,000,000 vectors | `keptdb-search/tests/engine.rs` |
 | `retrieval.txt` | Right passage first, by search method | `keptdb-search/tests/quality.rs` |
 | `attribute-matching.txt` | Duplicate attributes caught, by threshold | `keptdb-search/tests/attributes.rs` |
+| `agent-sessions.txt` | A four-session project replayed through the server | `bench/mcp_session.py` |
 | `messages.txt` | Messages read into facts, with controls | `keptdb-extract/tests/passages.rs` |
 | `messages-extracted.txt` | Every fact extracted from every message, with its score | same |
 
@@ -37,6 +38,28 @@ Results go to `bench/results/<date>/`. `machine.txt` records the machine.
 | Current value correct through the store | 83.1% (49 of 59) |
 | Current value by keyword search over the messages (baseline) | 59.3% (35 of 59) |
 | Time per message | 1.9 s |
+
+## Agent sessions
+
+`mcp_session.py` talks to `keptdb-mcp` over standard input and output, as an
+agent's client does, and starts a new server process for each of four
+sessions: store 30 notes and 6 settings; answer 12 questions and recall the
+settings; change two settings; ask for the current and the earlier values.
+
+| Measure | With the embedding model | Keyword only |
+|---|---|---|
+| Right note first, of 12 questions (6 reworded) | 9 | 5 |
+| Right note in the top three | 10 | 5 |
+| Settings recalled in a new session | 6 of 6 | 6 of 6 |
+| Current value after a change | 2 of 2 | 2 of 2 |
+| Earlier value still in the history | 2 of 2 | 2 of 2 |
+| Text returned per question | about 120 tokens | about 120 tokens |
+| All 30 notes in one file | about 850 tokens | about 850 tokens |
+| Lookup time, median | 0.11 ms | 0.13 ms |
+| Server start to ready | 74 ms | 15 ms |
+
+The script replays the tool calls; no language model is involved. It shows
+what the server returns, not how often a model decides to ask.
 
 ## Controls
 

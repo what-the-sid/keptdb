@@ -38,6 +38,10 @@ if [ "${1:-}" = "--offline" ]; then
   exit 0
 fi
 
+echo "    agent sessions through the server"
+cargo build --release -q -p keptdb-mcp --features model2vec
+{ echo "== with the embedding model"; python3 bench/mcp_session.py target/release/keptdb-mcp --model minishlab/potion-base-8M; echo "== keyword only"; python3 bench/mcp_session.py target/release/keptdb-mcp; } > "$out/agent-sessions.txt" 2>&1
+
 echo "4/6 retrieval check"
 cargo test --release -p keptdb-search --features model2vec --test quality -- --ignored --nocapture > "$out/retrieval.txt" 2>&1
 

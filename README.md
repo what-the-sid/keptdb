@@ -34,14 +34,17 @@ status: not recorded
 | Nobody can say why the memory believes something | Every fact records its source and the rule that produced it. Any write can be undone |
 | Needs a server, a GPU or a cloud API | One file. Runs in-process on a laptop CPU, offline |
 
-## Where it fits
+## What you can build with it
 
-- **Coding and task agents** that should remember decisions, findings and dead ends across sessions.
-- **Assistants and support bots** that keep per-user facts which change over time: plans, preferences, addresses, order status.
-- **Desktop apps and local-first tools** that want search and memory without shipping a server.
-- **Document stores for agents**: versioned notes with keyword and meaning search, where every edit is kept.
+| You are building | What you store | What you ask | Why plain search is not enough |
+|---|---|---|---|
+| **A coding agent that remembers the project** (Claude Code, Antigravity, Cursor) | Decisions, dead ends, ports, commands, conventions | "Which database did we pick, and why?" at the start of a new session | The agent starts every session empty, or you paste the same notes file into every prompt |
+| **A support assistant** | Each customer's plan, integrations and open issues, plus help articles | "What plan is Acme on?" and "what were they on in February?" | A customer's plan changes; search returns the old and the new answer together |
+| **A personal assistant** | Preferences, people, places, dates | "Where does Asha live now?" | People move, change jobs and change their minds |
+| **A research or reading tool** | Notes and documents, every revision kept | "What did this page say before the edit?" | Edits overwrite; nothing records what changed |
+| **A desktop or local-first app** | Anything, in one file beside the app | Search by keyword or meaning, offline | A vector database is a server to run and a network to trust |
 
-It is not a general-purpose database, a vector database for millions of documents per second, or a hosted service.
+It is not a general-purpose database, a vector database for millions of documents, or a hosted service.
 
 ## Install
 
@@ -76,72 +79,167 @@ npm run build
 
 Packages on crates.io, PyPI and npm are planned.
 
-## Use it
+## Build an app with it: a support assistant
 
-### From the command line
+A walk through a small app in Python. Each step shows the code, what it does, and what comes back. The whole file is [bindings/python/examples/support_assistant.py](bindings/python/examples/support_assistant.py); the outputs below are from running it.
 
-The [quick start](docs/QUICKSTART.md) is a five-minute walk through storing a fact, replacing it, asking about the past, asking why, and settling a dispute.
+**1. Open a memory file.** One file holds everything. The model is optional: it lets search match meaning, not only words.
 
-### With an AI agent
+```python
+from keptdb import Memory
 
-`keptdb-mcp` gives any MCP client (Claude Code, Claude Desktop, Cursor and others) nine tools: `store`, `search`, `grep`, `read`, `fact`, `timeline`, `resolve`, `undo` and `forget`.
-
-Claude Code:
-
-```bash
-claude mcp add keptdb -- keptdb-mcp memory.db --model minishlab/potion-base-8M
+memory = Memory("support.db", model="minishlab/potion-base-8M")   # 30 MB, downloaded once
 ```
 
-Any other client, in its MCP configuration:
+**2. Record what you know about a customer.** A fact is a subject, an attribute and a value, with the date it became true and where it came from. The first time you use an attribute you say whether a customer has `one` value for it or `many`.
+
+```python
+memory.store(subject="acme", attribute="plan", value="Pro", cardinality="one",
+             definition="the subscription plan a customer is on",
+             valid_from="2026-01-05", trust="tool", source="billing system")
+memory.store(subject="acme", attribute="uses_integration", value="Slack", cardinality="many",
+             definition="an integration the customer has turned on",
+             valid_from="2026-01-05", trust="tool", source="billing system")
+```
+
+**3. Record changes the same way.** You never update or delete. You say the new thing, and the rules work out what it replaces.
+
+```python
+memory.store(subject="acme", attribute="plan", value="Enterprise",
+             valid_from="2026-03-01", trust="tool", source="billing system")
+memory.store(subject="acme", attribute="uses_integration", value="Jira",
+             valid_from="2026-03-10", trust="user", source="chat with Dana, 10 March")
+
+memory.fact("acme", "plan")["values"]               # ['Enterprise']       the upgrade replaced Pro
+memory.fact("acme", "uses_integration")["values"]   # ['Slack', 'Jira']    a "many" attribute adds up
+```
+
+*Where this helps:* the assistant answers "what plan are they on?" with one value, not with every plan the customer has ever had.
+
+**4. Ask about the past.** The old value was not deleted; it has an end date.
+
+```python
+memory.timeline("acme", "plan", at="2026-02-15")["values"]   # ['Pro']
+```
+
+*Where this helps:* a billing question such as "why was I charged the Pro price in February?" has an exact answer.
+
+**5. Let a weak source disagree.** A scraped web page says the customer is on the free plan. It does not overwrite the billing system; the claim is kept as a dispute for a person to settle.
+
+```python
+memory.store(subject="acme", attribute="plan", value="Free",
+             valid_from="2026-04-01", trust="web", source="a directory listing")
+
+answer = memory.fact("acme", "plan")
+answer["status"]        # 'conflicting'
+answer["values"]        # ['Enterprise']      still believed
+answer["disputed_by"]   # the 'Free' claim, with its source
+```
+
+*Where this helps:* bad data from a low-quality source cannot silently change what your assistant tells a customer. Trust runs `user` > `document` > `tool` > `web` and `agent`.
+
+**6. Ask for something nobody recorded.**
+
+```python
+memory.fact("acme", "account_manager")["status"]   # 'not_recorded'
+```
+
+*Where this helps:* your code can tell "we do not know" from "we know", and the assistant can say so instead of inventing a name.
+
+**7. Add help articles as documents.** Documents are split into passages, versioned, and searched by keyword first and by meaning when the words do not match.
+
+```python
+memory.store(name="help/exports", source="help centre",
+             text="Reports can be exported as CSV or PDF from the Reports page.\n\n"
+                  "Exports are limited to 10,000 rows on the Pro plan.")
+memory.store(name="help/exports", source="help centre, April update",        # same name: a new version
+             text="Reports can be exported as CSV or PDF from the Reports page.\n\n"
+                  "Exports are limited to 50,000 rows on the Pro plan.")
+
+memory.search("how many rows can I export")["results"][0]["text"]
+# 'Exports are limited to 50,000 rows on the Pro plan.'     the current version
+memory.read("help/exports", version=1)["text"]
+# ...'Exports are limited to 10,000 rows on the Pro plan.'  the earlier one is still there
+```
+
+**8. Build the prompt.** Hand the language model the current facts with their sources, and only the passages that matter:
+
+```text
+Known about acme:
+- plan = Enterprise (since 2026-03-01, from billing system)
+- uses_integration = Slack (since 2026-01-05, from billing system)
+- uses_integration = Jira (since 2026-03-10, from chat with Dana, 10 March)
+
+Relevant help text:
+- Exports are limited to 50,000 rows on the Pro plan.
+```
+
+That is the whole pattern: write what you learn as it arrives, ask for what is true when you need it, and pass the model a short, current, sourced context. The same calls exist in [Node.js](bindings/node/README.md) and on the [command line](docs/QUICKSTART.md).
+
+## Give your coding agent a memory
+
+A coding agent starts every session knowing nothing about the last one. The usual fix is a notes file that is loaded into every prompt and grows until it is in the way. `keptdb-mcp` gives the agent nine tools instead (`store`, `search`, `grep`, `read`, `fact`, `timeline`, `resolve`, `undo`, `forget`), and it looks up only what the task needs.
+
+**1. Connect it.** Claude Code:
+
+```bash
+claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db --model minishlab/potion-base-8M
+```
+
+Antigravity, Cursor, Claude Desktop and other MCP clients, in the client's MCP configuration:
 
 ```json
 {
   "mcpServers": {
     "keptdb": {
       "command": "keptdb-mcp",
-      "args": ["memory.db", "--model", "minishlab/potion-base-8M"]
+      "args": ["/path/to/project/.keptdb/memory.db", "--model", "minishlab/potion-base-8M"]
     }
   }
 }
 ```
 
-`--model` turns on search by meaning with a 30 MB embedding model, downloaded once. Without it, search is by keyword. Add `--extract` (build with `--features model2vec,gliner`) to have stored documents read into facts automatically in the background.
+`--model` turns on search by meaning with a 30 MB model, downloaded once; without it search is by keyword. Add `--extract` (build with `--features model2vec,gliner`) to have stored notes read into facts in the background.
 
-### From Python
+**2. Tell the agent to use it.** Put this in `CLAUDE.md`, `AGENTS.md` or your client's rules file:
 
-```python
-from keptdb import Memory
+```markdown
+## Project memory
 
-memory = Memory("memory.db", model="minishlab/potion-base-8M")
+This project has a memory through the `keptdb` tools.
 
-# Facts: a new value replaces the old one, and the old one stays in history.
-memory.store(subject="Asha", attribute="lives_in", value="Kochi",
-             cardinality="one", definition="the city a person lives in",
-             valid_from="2024-01-10", trust="user", source="chat")
-memory.store(subject="Asha", attribute="lives_in", value="Pune",
-             valid_from="2025-06-01", trust="user", source="chat")
-
-memory.fact("Asha", "lives_in")["values"]                        # ['Pune']
-memory.timeline("Asha", "lives_in", at="2024-08-01")["values"]  # ['Kochi']
-memory.fact("Asha", "works_at")["status"]                        # 'not_recorded'
-
-# Documents: versioned, searched by keyword or by meaning.
-memory.store(name="handbook", text="Employees may work from home two days a week.")
-memory.search("remote working policy")["results"][0]["text"]
+- At the start of a task, look things up before asking or guessing:
+  `search` for notes, `fact` for a single current value.
+- If the status is `not_recorded`, say so. Do not guess.
+- When a decision is made or changes, store it: `store` with `name` and `text`
+  for a note, or with `subject`, `attribute` and `value` for a value that can change.
+  Always give `source`, and `trust: "user"` for what the user said.
 ```
 
-### From Node.js
+**3. Work as usual.** A project then goes like this:
 
-```js
-const { Memory } = require('keptdb')
+| Session | You say | The agent does | Next time |
+|---|---|---|---|
+| Monday | "Use SQLite, not Postgres. API on port 8787. We tried Redis for sessions and dropped it." | `store` three notes and the port as a fact | |
+| Tuesday, new session | "Add a health check endpoint." | `fact api port` → `8787`; `search "sessions"` → the Redis note | It does not ask which port, and does not suggest Redis again |
+| Thursday | "Move the API to 9090." | `store` the new port | `fact` returns `9090`; `timeline` still shows `8787` before it |
+| Any day | "Which CI do we use?" | `fact` → `not_recorded` | It says it has no record instead of guessing |
 
-const memory = new Memory('memory.db')
-memory.store({ subject: 'Asha', attribute: 'lives_in', value: 'Pune',
-               cardinality: 'one', trust: 'user', source: 'chat' })
-memory.fact('Asha', 'lives_in').values   // ['Pune']
-```
+**What it gets you, measured.** [bench/mcp_session.py](bench/mcp_session.py) replays a project like the one above through the real server: 30 project notes and 6 settings, over four sessions, each a fresh server process, so nothing carries over but the memory file.
 
-More in [bindings/python](bindings/python/README.md) and [bindings/node](bindings/node/README.md).
+| Measure | Result |
+|---|---|
+| Settings recalled in a new session | 6 of 6 |
+| After two settings changed: current value returned | 2 of 2, with the earlier value still in the history |
+| A setting that was never stored | `not_recorded` |
+| Questions about the notes, right note first (half of them reworded) | 9 of 12; 10 of 12 in the top three |
+| The same, without the embedding model | 5 of 12 |
+| Text returned per question | about 120 tokens |
+| The alternative: all 30 notes in one file, loaded every session | about 850 tokens, and growing with every note |
+| Time per lookup | 0.1 ms |
+| Server start | under 0.1 s |
+
+This measures what the server gives an agent: whether the right thing comes back, how much text it costs, and how fast. It replays the tool calls a model would make. How often a given model chooses to make them is a separate question that depends on the model and on the instructions above; that has not been measured yet.
 
 ## How it works
 

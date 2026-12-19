@@ -1,0 +1,20 @@
+== with the embedding model
+notes stored: 30; settings stored: 6; sessions: 4 (a new server process each)
+questions about notes, right note first: 9/12; in the top three: 10/12
+settings recalled in a new session: 6/6
+a setting that was never stored: not_recorded
+after two settings changed: current value 2/2, earlier value still in history 2/2, untouched settings 4/4
+text returned per question: about 121 tokens (three passages)
+all 30 notes in one file: about 845 tokens, loaded every session
+lookup time: median 0.11 ms, slowest 0.61 ms over 27 calls
+server start to ready: median 74 ms
+== keyword only
+notes stored: 30; settings stored: 6; sessions: 4 (a new server process each)
+questions about notes, right note first: 5/12; in the top three: 5/12
+settings recalled in a new session: 6/6
+a setting that was never stored: not_recorded
+after two settings changed: current value 2/2, earlier value still in history 2/2, untouched settings 4/4
+text returned per question: about 123 tokens (three passages)
+all 30 notes in one file: about 845 tokens, loaded every session
+lookup time: median 0.13 ms, slowest 0.94 ms over 27 calls
+server start to ready: median 15 ms
