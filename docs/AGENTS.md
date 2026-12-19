@@ -44,6 +44,40 @@ This project has a memory through the `keptdb` tools.
   Always give `source`, and `trust: "user"` for what the user said.
 ```
 
+**Make it automatic with hooks.** Agents rarely call a memory tool unless something prompts them to, so a memory that waits to be asked is mostly not read. Hooks fix that: the client runs a command at fixed moments and puts its output in front of the model. KeptDB has two commands made for this.
+
+`keptdb .keptdb/memory.db brief` runs when a session starts. It prints what is true now, what is disputed and which notes exist, within 1,600 characters (about 400 tokens; `--budget` changes it):
+
+```text
+Project memory (keptdb). Recorded earlier; check against the code before relying on a detail.
+Disputed: orion database is Postgres (user), but agent guess from a config file says MySQL. Not settled.
+orion: api_port = 8080; database = Postgres; package_manager = pnpm; test_runner = Vitest
+Notes: notes/decisions
+For history, reasons or a note's text, use the keptdb tools (ask, read, timeline).
+```
+
+`keptdb .keptdb/memory.db recall` runs on each message you send. It looks the message up and prints what is stored about it, or nothing:
+
+| You type | Added to the message |
+|---|---|
+| "bump the orion test runner config to run in parallel" | orion's test runner is Vitest, since 2026-12-10 (user, session 2026-12-10). |
+| "switch orion to a different database driver" | orion's database is Postgres, since 2026-10-01 (user). On hold, not believed: MySQL (agent guess from a config file). |
+| "the csv export is failing for big customers, fix it" | Note notes/decisions: The CSV export times out above 50,000 rows; it must be paginated. |
+| "rename the variable foo to bar in utils.ts" | nothing |
+| "thanks, looks good" | nothing |
+
+Silence is the usual result, on purpose: text that does not help makes a model worse. A fact is added only when the message names a stored subject and something recorded about it. A note is added only when it is close in meaning, which needs `--model`; without a model only the facts are recalled. At most 800 characters are added, and only the start of a long message is read.
+
+For Claude Code, print the settings and put them in `.claude/settings.json`:
+
+```bash
+keptdb .keptdb/memory.db hooks --model minishlab/potion-base-8M
+```
+
+Both commands print nothing and succeed when the memory file does not exist or anything goes wrong, so they cannot block a session. On the sample project above, `recall` with the model took 36 ms a message and `brief` 3 ms. Other clients with command hooks can run the same two commands; `recall` takes the message as words, as plain text on standard input, or as JSON with a `prompt` field.
+
+This has been checked against Claude Code's documented hook format and run by hand with that input. It has not yet been measured inside live agent sessions.
+
 **3. Work as usual.** A project then goes like this:
 
 | Session | You say | The agent does | Next time |

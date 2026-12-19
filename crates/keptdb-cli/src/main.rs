@@ -19,6 +19,9 @@ const USAGE: &str = "usage: keptdb <file> <command>
   log                                         every write, with its number
   undo <write-number>                         take back a put or a retraction
   ask <question...> [--model NAME] [--at N|YYYY-MM-DD]     a question in plain words; --at sets the date taken as today
+  brief [--budget N]                          what a new session should know, in N characters (default 1600)
+  recall [words...] [--model NAME]            what is stored about a message; prints nothing unless confident
+  hooks [--model NAME]                        settings that make Claude Code run brief and recall by itself
   teach <attribute> <words...>                teach ask a wording: teach manager boss
   wordings                                    every taught wording
   unteach <words...>
@@ -64,6 +67,45 @@ fn show(f: &Fact) -> String {
     )
 }
 
+/// The output of `brief` or `recall`, or `None` when there is nothing to say.
+fn delivered(args: &[String], model: Option<&str>, budget: Option<usize>, now: i64) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    let engine = match model {
+        None => keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?,
+        #[cfg(feature = "model2vec")]
+        Some(name) => keptdb_search::Engine::open(&args[0], Box::new(keptdb_search::Model2Vec::load(name)?)).map_err(|e| e.to_string())?,
+        #[cfg(not(feature = "model2vec"))]
+        Some(_) => keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?,
+    };
+    if args[1] == "brief" {
+        let brief = engine.brief(budget.unwrap_or(keptdb_search::BRIEF_CHARS)).map_err(|e| e.to_string())?;
+        return Ok(Some(brief).filter(|b| !b.is_empty()));
+    }
+    // The message: the words given, or standard input. A hook passes JSON
+    // with the user's text under "prompt"; anything else is taken as the text.
+    let message = if args.len() > 2 {
+        args[2..].join(" ")
+    } else {
+        let mut input = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)?;
+        match serde_json::from_str::<serde_json::Value>(&input) {
+            Ok(serde_json::Value::Object(fields)) => fields.get("prompt").and_then(|p| p.as_str()).unwrap_or_default().to_string(),
+            _ => input,
+        }
+    };
+    Ok(engine.recall(&message, now).map_err(|e| e.to_string())?)
+}
+
+/// Settings for Claude Code: run `brief` when a session starts and `recall` on each message.
+fn hook_settings(file: &str, model: Option<&str>) -> String {
+    let model = model.map(|m| format!(" --model {m}")).unwrap_or_default();
+    let hook = |command: String| serde_json::json!([{ "hooks": [{ "type": "command", "command": command, "timeout": 10 }] }]);
+    let settings = serde_json::json!({ "hooks": {
+        "SessionStart": hook(format!("keptdb {file} brief")),
+        "UserPromptSubmit": hook(format!("keptdb {file} recall{model}")),
+    } });
+    serde_json::to_string_pretty(&settings).unwrap()
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() < 2 {
@@ -87,6 +129,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
     if args.len() < 2 {
         return Err(USAGE.into());
+    }
+    let budget = flag(&mut args, "--budget").map(|v| v.parse::<usize>()).transpose()?;
+    if args.len() < 2 {
+        return Err(USAGE.into());
+    }
+    // The hook commands run on every session and every message. They must
+    // never create a file, and never get in the way: with no memory, or on
+    // any error, they print nothing and succeed.
+    match args[1].as_str() {
+        "hooks" => {
+            println!("{}", hook_settings(&args[0], model.as_deref()));
+            return Ok(());
+        }
+        "brief" | "recall" => {
+            if std::path::Path::new(&args[0]).exists() {
+                if let Ok(Some(text)) = delivered(&args, model.as_deref(), budget, at.unwrap_or_else(now)) {
+                    print!("{text}");
+                }
+            }
+            return Ok(());
+        }
+        _ => {}
     }
     let mut store = Store::open_with(&args[0], if fast { Durability::Fast } else { Durability::Full })?;
     let rest: Vec<&str> = args[2..].iter().map(String::as_str).collect();

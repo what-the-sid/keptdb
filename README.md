@@ -163,6 +163,16 @@ claude mcp add keptdb -- keptdb-mcp .keptdb/memory.db --model minishlab/potion-b
 
 Now tell the agent "we use SQLite, the API is on port 8787". Next week, in a new session, it looks that up instead of asking you again.
 
+Agents rarely look things up unless prompted, so there are two hook commands that deliver memory without being asked. `brief` gives a new session what is currently true in about 400 tokens. `recall` checks each message you send and adds what is stored about it, or stays silent:
+
+```text
+You:    switch orion to a different database driver
+Added:  orion's database is Postgres, since 2026-10-01 (user).
+        On hold, not believed: MySQL (agent guess from a config file).
+```
+
+`keptdb .keptdb/memory.db hooks` prints the settings for Claude Code. See the [agent guide](docs/AGENTS.md).
+
 We replayed a four-session project through the server to see what an agent gets back:
 
 | | Result |

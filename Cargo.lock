@@ -1992,6 +1992,7 @@ version = "0.1.0"
 dependencies = [
  "keptdb-core",
  "keptdb-search",
+ "serde_json",
 ]
 
 [[package]]
