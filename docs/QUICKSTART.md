@@ -108,6 +108,24 @@ writes: 3
 "Facts match the log" replays every write from the start and compares the
 result with what is stored.
 
+## 8. Ask in plain words
+
+`ask` takes a question, works out who and what it is about and which date is
+meant, and answers from the facts.
+
+```console
+$ keptdb memory.db ask "Is Maya vegan now?"
+Yes. Maya's diet is vegan, since 2026-03-02 (Maya, in chat). On hold, not believed: keto (a guess).
+
+$ keptdb memory.db ask "Where does Maya work?"
+Not recorded as a fact about Maya. Known about Maya: diet.
+```
+
+It matches the attribute's name, a stored value, or a word from the
+attribute's description. To have it understand other wordings too, install
+with `--features model2vec` and add `--model minishlab/potion-base-8M`.
+`--at 2026-06-01` sets the date taken as today.
+
 ## Next
 
 - **Documents with versions:** `keptdb demo.db store notes notes.txt`, edit

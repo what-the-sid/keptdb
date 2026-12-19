@@ -1,6 +1,6 @@
 # Give your coding agent a memory
 
-A coding agent starts every session knowing nothing about the last one. The usual fix is a notes file that is loaded into every prompt and grows until it is in the way. `keptdb-mcp` gives the agent nine tools instead (`store`, `search`, `grep`, `read`, `fact`, `timeline`, `resolve`, `undo`, `forget`), and it looks up only what the task needs.
+A coding agent starts every session knowing nothing about the last one. The usual fix is a notes file that is loaded into every prompt and grows until it is in the way. `keptdb-mcp` gives the agent ten tools instead (`store`, `search`, `grep`, `read`, `fact`, `ask`, `timeline`, `resolve`, `undo`, `forget`), and it looks up only what the task needs.
 
 **1. Install and connect it.**
 
@@ -52,6 +52,8 @@ This project has a memory through the `keptdb` tools.
 | Tuesday, new session | "Add a health check endpoint." | `fact api port` → `8787`; `search "sessions"` → the Redis note | It does not ask which port, and does not suggest Redis again |
 | Thursday | "Move the API to 9090." | `store` the new port | `fact` returns `9090`; `timeline` still shows `8787` before it |
 | Any day | "Which CI do we use?" | `fact` → `not_recorded` | It says it has no record instead of guessing |
+
+`ask` is the quick one: the agent passes a plain question ("which port is the API on?") and gets a sentence back with the facts behind it. `fact` and `timeline` are the exact ones, for when it knows the subject and the attribute.
 
 **What it gets you, measured.** [bench/mcp_session.py](../bench/mcp_session.py) replays a project like the one above through the real server: 30 project notes and 6 settings, over four sessions, each a fresh server process, so nothing carries over but the memory file.
 

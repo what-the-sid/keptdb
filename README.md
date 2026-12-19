@@ -60,7 +60,7 @@ It is a library, like SQLite: one file inside your app. No server, no GPU, no AP
 
 ## The calls
 
-**`ask`** answers a question in plain words. It works out who the question is about, what is being asked, and which date is meant, then reads the answer from the facts. The result is text, with the details attached:
+**`ask`** answers a question in plain words. It is also a command (`keptdb memory.db ask "Is Maya vegan now?"`) and a tool for agents. It works out who the question is about, what is being asked, and which date is meant, then reads the answer from the facts. The result is text, with the details attached:
 
 ```python
 answer = memory.ask("Is Maya vegan now?")

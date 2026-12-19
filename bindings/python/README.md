@@ -44,8 +44,8 @@ memory.save("handbook", "Office hours are 9 to 5.\n\nLunch is at noon.")
 memory.find("when does the office open")
 ```
 
-For every detail (source, dispute, reason) use the nine agent tools, which
-are also methods: `store`, `search`, `grep`, `read`, `fact`, `timeline`,
+For every detail (source, dispute, reason) use the ten agent tools, which
+are also methods: `store`, `search`, `grep`, `read`, `fact`, `ask`, `timeline`,
 `resolve`, `undo`, `forget`. Each returns a dict; lookups carry a `status`
 (`found`, `not_recorded`, `conflicting`, `weak_match`). A refused request
 raises `ValueError` with a message that says what to do.

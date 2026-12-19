@@ -172,6 +172,9 @@ pub fn definitions() -> Value {
         tool("fact",
             "Look up what is true now for a subject and attribute. Status is 'found', 'not_recorded' (nothing is known; say so) or 'conflicting' (a lower-trust source disputes the value; mention the dispute). Each value comes with its source and the rule that produced it.",
             json!({ "subject": s("Who or what."), "attribute": s("Which attribute. Omit to list the attributes in the catalogue.") }), json!([])),
+        tool("ask",
+            "Answer a question in plain words from the stored facts, for example 'is Maya vegan now?' or 'what was Acme's plan last year?'. Finds the subject, the attribute and any date in the question, with no language model. Returns 'answer' (a sentence), 'yes' for a yes-or-no question, 'values', and the facts behind it. Status is 'found', 'conflicting', 'not_recorded', 'weak_match' (the closest note, as a lead) or 'unclear' (the subject is known but not what is asked; the answer lists what is known). Use it for a quick direct question; use 'fact' and 'timeline' when you know the exact subject and attribute.",
+            json!({ "question": s("The question, in plain words."), "now": when("Treat this as the current time. Default: now.") }), json!(["question"])),
         tool("timeline",
             "The history of a subject and attribute: every value with the period it was true. Pass 'at' for the value true at one point in time, or 'as_of_write' for what memory held after a given write number.",
             json!({
@@ -210,6 +213,7 @@ impl Tools {
             "grep" => self.grep(args),
             "read" => self.read(args),
             "fact" => self.fact(args),
+            "ask" => self.ask(args),
             "timeline" => self.timeline(args),
             "forget" => self.forget(args),
             "resolve" => self.resolve(args),
@@ -220,7 +224,7 @@ impl Tools {
 
     /// Run a tool, or one of two calls that only programs make: `define` an
     /// attribute, or `retract` a value. The language packages use this.
-    /// Agents get the nine tools of [`Tools::call`].
+    /// Agents get the ten tools of [`Tools::call`].
     pub fn call_from_code(&mut self, name: &str, args: &Value) -> ToolResult {
         match name {
             "define" => {
@@ -235,31 +239,6 @@ impl Tools {
                 let at = time(args, "at")?.unwrap_or_else(now_ms);
                 let ended = self.engine.store.retract(subject, attribute, value, at).map_err(err)?;
                 Ok(json!({ "ended": ended }))
-            }
-            "ask" => {
-                let asked = self.engine.ask(text(args, "question")?, time(args, "now")?.unwrap_or_else(now_ms)).map_err(err)?;
-                let status = match asked.status {
-                    keptdb_search::AskStatus::Found => "found",
-                    keptdb_search::AskStatus::NotRecorded => "not_recorded",
-                    keptdb_search::AskStatus::Conflicting => "conflicting",
-                    keptdb_search::AskStatus::WeakMatch => "weak_match",
-                    keptdb_search::AskStatus::Unclear => "unclear",
-                };
-                let via = match asked.via {
-                    keptdb_search::Via::Name => "name",
-                    keptdb_search::Via::Value => "value",
-                    keptdb_search::Via::Description => "description",
-                    keptdb_search::Via::Meaning => "meaning",
-                    keptdb_search::Via::Search => "search",
-                    keptdb_search::Via::Nothing => "nothing",
-                };
-                Ok(json!({
-                    "status": status, "answer": asked.answer, "yes": asked.yes, "subject": asked.subject,
-                    "attribute": asked.attribute, "values": asked.values, "via": via,
-                    "facts": asked.facts.iter().map(fact_json).collect::<Vec<_>>(),
-                    "held": asked.held.iter().map(fact_json).collect::<Vec<_>>(),
-                    "passages": asked.passages.iter().map(|p| p.text.clone()).collect::<Vec<_>>(),
-                }))
             }
             _ => self.call(name, args),
         }
@@ -432,6 +411,32 @@ impl Tools {
             "values": answer.values(),
             "facts": answer.facts.iter().map(fact_json).collect::<Vec<_>>(),
             "disputed_by": disputes,
+        }))
+    }
+
+    fn ask(&mut self, args: &Value) -> ToolResult {
+        let asked = self.engine.ask(text(args, "question")?, time(args, "now")?.unwrap_or_else(now_ms)).map_err(err)?;
+        let status = match asked.status {
+            keptdb_search::AskStatus::Found => "found",
+            keptdb_search::AskStatus::NotRecorded => "not_recorded",
+            keptdb_search::AskStatus::Conflicting => "conflicting",
+            keptdb_search::AskStatus::WeakMatch => "weak_match",
+            keptdb_search::AskStatus::Unclear => "unclear",
+        };
+        let via = match asked.via {
+            keptdb_search::Via::Name => "name",
+            keptdb_search::Via::Value => "value",
+            keptdb_search::Via::Description => "description",
+            keptdb_search::Via::Meaning => "meaning",
+            keptdb_search::Via::Search => "search",
+            keptdb_search::Via::Nothing => "nothing",
+        };
+        Ok(json!({
+            "status": status, "answer": asked.answer, "yes": asked.yes, "subject": asked.subject,
+            "attribute": asked.attribute, "values": asked.values, "via": via,
+            "facts": asked.facts.iter().map(fact_json).collect::<Vec<_>>(),
+            "held": asked.held.iter().map(fact_json).collect::<Vec<_>>(),
+            "passages": asked.passages.iter().map(|p| p.text.clone()).collect::<Vec<_>>(),
         }))
     }
 

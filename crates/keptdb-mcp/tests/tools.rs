@@ -50,7 +50,7 @@ fn dates_convert_both_ways() {
 fn every_tool_has_a_description_and_a_schema() {
     let defs = definitions();
     let names: Vec<&str> = defs.as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["store", "search", "grep", "read", "fact", "timeline", "resolve", "undo", "forget"]);
+    assert_eq!(names, ["store", "search", "grep", "read", "fact", "ask", "timeline", "resolve", "undo", "forget"]);
     for d in defs.as_array().unwrap() {
         assert!(d["description"].as_str().unwrap().len() > 40);
         assert_eq!(d["inputSchema"]["type"], "object");
@@ -165,7 +165,7 @@ fn the_server_answers_json_rpc_over_standard_input_and_output() {
     let init = ask!(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
     assert_eq!(init["result"]["serverInfo"]["name"], "keptdb");
     writeln!(stdin, "{}", json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).unwrap(); // no reply expected
-    assert_eq!(ask!(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))["result"]["tools"].as_array().unwrap().len(), 9);
+    assert_eq!(ask!(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }))["result"]["tools"].as_array().unwrap().len(), 10);
 
     let call = |name: &str, arguments: Value| json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": { "name": name, "arguments": arguments } });
     let stored = ask!(call("store", json!({ "name": "note", "text": "The server room code is 4471." })));
@@ -220,6 +220,23 @@ fn a_write_is_found_in_the_log_and_undone() {
     assert_eq!(ok(&mut tools, "fact", json!({ "subject": "Asha", "attribute": "lives_in" }))["values"][0], "Kochi");
     assert_eq!(ok(&mut tools, "undo", json!({}))["recent_writes"][1]["undone"], true);
     assert!(tools.call("undo", &json!({ "write": 999 })).is_err());
+}
+
+#[test]
+fn ask_is_a_tool_for_agents() {
+    let t = Temp::new("ask");
+    let mut tools = tools(&t);
+    for (value, since) in [("Kochi", "2024-01-10"), ("Pune", "2025-06-01")] {
+        ok(&mut tools, "store", json!({ "subject": "Asha", "attribute": "lives_in", "value": value, "cardinality": "one",
+            "definition": "the city a person lives in", "valid_from": since, "trust": "user", "source": "chat" }));
+    }
+    let now = ok(&mut tools, "ask", json!({ "question": "Where does Asha live?" }));
+    assert_eq!((now["status"].as_str(), now["via"].as_str()), (Some("found"), Some("description")));
+    assert_eq!(now["answer"], "Asha's lives in is Pune, since 2025-06-01 (chat).");
+    let then = ok(&mut tools, "ask", json!({ "question": "Was Asha in Kochi in August 2024?" }));
+    assert_eq!((then["yes"].as_bool(), then["values"][0].as_str()), (Some(true), Some("Kochi")));
+    assert_eq!(ok(&mut tools, "ask", json!({ "question": "Who is Asha's employer?" }))["status"], "unclear");
+    assert!(tools.call("ask", &json!({})).is_err());
 }
 
 #[test]

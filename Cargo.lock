@@ -1991,6 +1991,7 @@ name = "keptdb-cli"
 version = "0.1.0"
 dependencies = [
  "keptdb-core",
+ "keptdb-search",
 ]
 
 [[package]]

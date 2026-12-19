@@ -32,7 +32,7 @@ memory.save('handbook', 'Office hours are 9 to 5.\n\nLunch is at noon.')
 memory.find('when does the office open')
 ```
 
-For every detail (source, dispute, reason) use the nine agent tools, which
+For every detail (source, dispute, reason) use the ten agent tools, which
 are also methods:
  `store`, `search`, `grep`, `read`,
 `fact`, `timeline`, `resolve`, `undo`, `forget`. Each returns an object;

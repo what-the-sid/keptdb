@@ -18,6 +18,7 @@ const USAGE: &str = "usage: keptdb <file> <command>
   alias <name> <same-as>                      two names for one subject
   log                                         every write, with its number
   undo <write-number>                         take back a put or a retraction
+  ask <question...> [--model NAME] [--at N|YYYY-MM-DD]     a question in plain words; --at sets the date taken as today
   search <words...>
   check                                       verify the file, the log and stored content
 
@@ -73,6 +74,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let note = flag(&mut args, "--note").unwrap_or_default();
     let version = flag(&mut args, "--version").map(|v| v.parse::<i64>()).transpose()?;
     let snapshot = flag(&mut args, "--snapshot");
+    let model = flag(&mut args, "--model");
     let fast = match args.iter().position(|a| a == "--fast") {
         Some(i) => {
             args.remove(i);
@@ -109,6 +111,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         ("retract", [subject, attribute, value]) => {
             println!("ended {} fact(s)", store.retract(subject, attribute, value, at.unwrap_or_else(now))?);
+        }
+        ("ask", question) if !question.is_empty() => {
+            let engine = match &model {
+                None => keptdb_search::Engine::open_keyword_only(&args[0]).map_err(|e| e.to_string())?,
+                #[cfg(feature = "model2vec")]
+                Some(name) => keptdb_search::Engine::open(&args[0], Box::new(keptdb_search::Model2Vec::load(name)?)).map_err(|e| e.to_string())?,
+                #[cfg(not(feature = "model2vec"))]
+                Some(_) => return Err("this build has no embedding model; install with --features model2vec to use --model".into()),
+            };
+            let asked = engine.ask(&question.join(" "), at.unwrap_or_else(now)).map_err(|e| e.to_string())?;
+            println!("{}", asked.answer);
         }
         ("fact", [subject, attribute]) => {
             let a = match at {

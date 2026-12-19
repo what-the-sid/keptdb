@@ -12,6 +12,11 @@ description = "Command-line tool for KeptDB, an embedded memory store that knows
 
 [dependencies]
 keptdb-core = { version = "0.1.0", path = "../keptdb-core" }
+keptdb-search = { version = "0.1.0", path = "../keptdb-search" }
+
+[features]
+# Let `ask --model` use a Model2Vec embedding model, so reworded questions are understood.
+model2vec = ["keptdb-search/model2vec"]
 
 [[bin]]
 name = "keptdb"

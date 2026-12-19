@@ -22,9 +22,9 @@ Two more crates sit on top of the core:
 | Crate | What it is |
 |---|---|
 | `keptdb-search` | Vector files beside the database, embedders, and adaptive search |
-| `keptdb-mcp` | Nine agent tools and a Model Context Protocol server for them |
+| `keptdb-mcp` | Ten agent tools and a Model Context Protocol server for them |
 | `keptdb-extract` | Reads text for facts: the model, the checks, subject linking and the queue |
-| `bindings/python`, `bindings/node` | The same nine tools as a Python and a Node.js package |
+| `bindings/python`, `bindings/node` | The same ten tools as a Python and a Node.js package |
 
 **Adaptive search.** A query first runs as a keyword search that requires every
 word. If any passage matches, that is the answer and no embedding model runs.
