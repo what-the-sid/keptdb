@@ -37,12 +37,28 @@ No model is needed for any call in this table.
 | `teach(wording, attribute)` | Teach `ask` a wording: `teach("boss", "manager")`. `wordings()` lists them, `unteach` removes one |
 | `why(subject, attribute)` | In plain words: what is believed, on whose word, and what was not believed |
 | `save(name, text)` | Store a document, or a new version of it |
+| `save_file(path, name=None)` | Store a PDF or a text file. A PDF is read page by page; `search(query=...)` results carry `page` |
 | `find(query, limit=5)` | The passages that best match, as text |
 | `define(attribute, description, many=False)` | Optional: describe an attribute before using it |
 
 `set` and `add` take `since` (a date), `source`, and `trust` (`user`,
 `document`, `tool`, `web`, `agent`). A less trusted source cannot replace a
 more trusted one: its value is held, and `fact(...)` reports `conflicting`.
+
+## PDFs
+
+```python
+memory.save_file("handbook.pdf")           # the document is named after the file
+
+memory.find("paid leave")
+# ['Leave\nEmployees receive 25 days of paid leave each year.']
+
+hit = memory.search(query="paid leave")["results"][0]
+hit["item"], hit["page"]
+# ('handbook.pdf', 2)
+```
+
+No model is needed. A heading stays with the paragraph under it. Saving the same file again adds a version only if its text changed, and `stale()` lists the document when the file on disk changes. Only text inside the PDF is read: a file of scanned pages raises `ValueError` ("no text found in this PDF"), and so does a photo or a PDF locked with a password.
 
 ## With your language model
 

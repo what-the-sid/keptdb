@@ -120,6 +120,18 @@ How it works, with no language model:
 
 Limits: one value per fact; the file is matched as text, so a constant that is renamed needs a new pattern; files above 4 MB are not read.
 
+**PDFs.** The `store` tool takes `file` in place of `text`, so an agent can put a specification or a manual into memory without reading it into the conversation first:
+
+```text
+store { "file": "docs/handbook.pdf", "source": "HR" }
+→ { "stored": "document", "name": "handbook.pdf", "pages": 3, "passages": 5, "version": 1, "linked_files": ["docs/handbook.pdf"] }
+
+search { "query": "paid leave" }
+→ { "status": "found", "results": [{ "item": "handbook.pdf", "page": 2, "text": "Leave\nEmployees receive 25 days of paid leave each year." }] }
+```
+
+The page number lets the agent cite where an answer came from. A page with no text (a scan) is listed under `pages_without_text`, and a PDF with no text at all is refused with that reason. The file is linked like any other, so a result from a PDF that has since changed comes back marked `may_be_out_of_date`.
+
 **Notes that know when the code moved on.** A note about code is only safe while that code is unchanged. When a note is stored, the file paths written in it are linked to it, with a fingerprint of each file's content. The agent can also name files in the `store` tool's `files` field, for a note that does not mention them.
 
 ```console

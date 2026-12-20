@@ -291,6 +291,17 @@ class Memory:
         """
         return self._call("store", name=name, text=text, files=files, source=source, trust=trust)["version"]
 
+    def save_file(self, path, name=None, *, source=None, trust="document"):
+        """Store a PDF or a plain text file as a document. Returns its version number.
+
+        A PDF is read page by page, and `search` results from it carry the
+        page number. Only text that is in the file is read: a scanned page is
+        a picture and has none; if no page has text, this raises an error.
+        name: the document's name; the file's own name when left out.
+        Storing the same file again adds a version only if its text changed.
+        """
+        return self._call("store", file=str(path), name=name, source=source, trust=trust)["version"]
+
     def stale(self):
         """Notes that may be out of date, as {name: ["src/export.ts changed", ...]}."""
         return {n["name"]: n["because"] for n in self._call("stale")}

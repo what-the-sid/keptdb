@@ -7,7 +7,7 @@
 pub use keptdb_core::{date_to_ms, ms_to_date};
 use keptdb_core::{Cardinality, Fact, NewFact, PassageHit, Resolution, Status, Store, StoreOptions, Trust};
 use keptdb_extract::Model;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -138,10 +138,11 @@ pub fn definitions() -> Value {
     };
     json!([
         tool("store",
-            "Save something to memory. Either a document (give 'name' and 'text'; storing the same name again adds a new version) or a single fact (give 'subject', 'attribute' and 'value'). A fact's attribute must be in the catalogue: to add one, also pass 'cardinality'. Always say where the information came from in 'source'.",
+            "Save something to memory. Either a document (give 'name' and 'text', or 'file' to read a PDF or text file from disk; storing the same name again adds a new version) or a single fact (give 'subject', 'attribute' and 'value'). A fact's attribute must be in the catalogue: to add one, also pass 'cardinality'. Always say where the information came from in 'source'.",
             json!({
                 "name": s("Document name, for example 'notes/meeting-2026-03-14'."),
                 "text": s("Document text. Paragraphs separated by blank lines become separate passages."),
+                "file": s("In place of 'text': the path of a PDF or plain text file to read and store, for example 'docs/handbook.pdf'. A PDF is read page by page, and search results from it carry the page number. Scanned pages have no text to read. Without 'name', the file's name is used."),
                 "subject": s("Who or what the fact is about, for example 'Asha' or 'Project Orion'."),
                 "attribute": s("What kind of fact, in snake_case, for example 'lives_in'."),
                 "value": s("The value, for example 'Pune'."),
@@ -288,6 +289,9 @@ impl Tools {
     /// A passage, with `may_be_out_of_date` when a file it is linked to changed or is gone.
     fn hit_json(&self, h: &PassageHit) -> Value {
         let mut hit = json!({ "item": h.item, "passage": h.position, "text": h.text });
+        if let Ok(Some(page)) = self.engine.store.page_of(&h.item, h.position) {
+            hit["page"] = json!(page);
+        }
         match self.engine.stale(h) {
             Ok(stale) if !stale.is_empty() => hit["may_be_out_of_date"] = stale_json(&stale),
             _ => {}
@@ -302,13 +306,22 @@ impl Tools {
     fn store(&mut self, args: &Value) -> ToolResult {
         let trust = Trust::parse(opt(args, "trust").unwrap_or("agent")).map_err(err)?;
         let source = opt(args, "source").unwrap_or("");
-        if args.get("text").is_some() {
-            let name = text(args, "name")?;
+        if args.get("text").is_some() && args.get("file").is_some() {
+            return Err("give 'text' or 'file', not both".into());
+        }
+        if args.get("text").is_some() || args.get("file").is_some() {
+            let file = opt(args, "file");
+            let name = match (opt(args, "name"), file) {
+                (Some(name), _) => name,
+                (None, Some(file)) => Path::new(file).file_name().and_then(|n| n.to_str()).ok_or("'file' must name a file")?,
+                (None, None) => text(args, "name")?,
+            };
             self.engine.store.check_files(&self.engine.files_root, &Self::files(args)).map_err(err)?;
-            let stored = self
-                .engine
-                .store_item(name, text(args, "text")?, StoreOptions { trust, source, note: "" })
-                .map_err(err)?;
+            let opts = StoreOptions { trust, source, note: "" };
+            let (stored, read) = match file {
+                Some(file) => self.engine.store_file(name, file, opts).map(|(stored, read)| (stored, Some(read))).map_err(err)?,
+                None => (self.engine.store_item(name, text(args, "text")?, opts).map_err(err)?, None),
+            };
             let named = Self::files(args);
             let linked: Vec<String> = if named.is_empty() {
                 self.engine.store.file_links(name).map_err(err)?.into_iter().map(|l| l.path).collect()
@@ -322,11 +335,20 @@ impl Tools {
                 }
                 None => "not read for facts: the server was started without --extract",
             };
-            return Ok(json!({
+            let mut reply = json!({
                 "stored": "document", "name": name, "version": stored.version.number,
                 "changed": stored.changed, "passages": stored.version.passages, "new_passages": stored.new_passages,
                 "facts": facts, "linked_files": linked,
-            }));
+            });
+            if let Some(pages) = read.as_ref().and_then(|r| r.pages) {
+                reply["pages"] = json!(pages);
+                let without = &read.as_ref().expect("checked").pages_without_text;
+                if !without.is_empty() {
+                    reply["pages_without_text"] = json!(without);
+                    reply["note"] = json!("pages without text are probably scanned pictures or blank; nothing from them can be found");
+                }
+            }
+            return Ok(reply);
         }
         let (subject, attribute, value) = (text(args, "subject")?, text(args, "attribute")?, text(args, "value")?);
         let store = &mut self.engine.store;

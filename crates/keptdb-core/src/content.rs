@@ -184,19 +184,25 @@ impl Default for StoreOptions<'_> {
     }
 }
 
-/// Split text into (passage, separator) pairs at runs of two or more newlines.
-/// Concatenating every pair in order gives back the text exactly.
+/// The character that ends a page in stored text: a form feed, as in the
+/// text of a PDF. See [`Store::page_of`].
+pub const PAGE_BREAK: char = '\u{c}';
+
+/// Split text into (passage, separator) pairs at runs of two or more newlines
+/// and at page breaks. Concatenating every pair in order gives back the text
+/// exactly.
 pub fn split_passages(text: &str) -> Vec<(&str, &str)> {
     let bytes = text.as_bytes();
+    let between = |b: u8| b == b'\n' || b == PAGE_BREAK as u8;
     let mut out = Vec::new();
     let (mut start, mut i) = (0, 0);
     while i < bytes.len() {
-        if bytes[i] == b'\n' {
+        if between(bytes[i]) {
             let mut j = i;
-            while j < bytes.len() && bytes[j] == b'\n' {
+            while j < bytes.len() && between(bytes[j]) {
                 j += 1;
             }
-            if j - i >= 2 {
+            if j - i >= 2 || bytes[i] == PAGE_BREAK as u8 {
                 out.push((&text[start..i], &text[i..j]));
                 start = j;
             }
@@ -598,6 +604,22 @@ impl Store {
         let mut stmt = self.conn.prepare("SELECT id, text FROM passages WHERE id > ?1 ORDER BY id LIMIT ?2")?;
         let rows = stmt.query_map(params![after, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The page a passage is on, counting from 1, in an item whose text holds
+    /// page breaks, such as the text of a PDF. `None` for any other item.
+    pub fn page_of(&self, item: &str, position: i64) -> Result<Option<i64>> {
+        let breaks = "LENGTH(m.separator) - LENGTH(REPLACE(m.separator, char(12), ''))";
+        let (before, all): (i64, i64) = self.conn.query_row(
+            &format!(
+                "SELECT COALESCE(SUM(CASE WHEN m.position < ?2 THEN {breaks} ELSE 0 END), 0), COALESCE(SUM({breaks}), 0)
+                 FROM manifest m JOIN versions v ON v.id = m.version_id
+                 JOIN items i ON i.id = v.item_id AND i.current_version = v.number WHERE i.name = ?1"
+            ),
+            params![item, position],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok((all > 0).then_some(before + 1))
     }
 
     /// Where a passage appears in current items. Empty if it is no longer

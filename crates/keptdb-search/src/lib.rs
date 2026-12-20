@@ -12,6 +12,7 @@ mod attributes;
 #[cfg(feature = "download")]
 pub mod download;
 mod embed;
+mod files;
 mod vectors;
 
 #[cfg(any(feature = "model2vec", feature = "model2vec-local"))]
@@ -21,6 +22,7 @@ pub use brief::{BRIEF_CHARS, RECALL_CHARS, RECALL_NOTE};
 pub use ask::{AskStatus, Asked, Via, ASK_BY_MEANING, ASK_MARGIN};
 pub use attributes::similar_attributes;
 pub use vectors::VectorIndex;
+pub use files::{file_text, FileText, MAX_FILE_BYTES};
 
 use keptdb_core::{Match, PassageHit, Store, StoreOptions, Stored};
 use std::path::{Path, PathBuf};
@@ -176,6 +178,26 @@ impl Engine {
         self.store.link_files(name, &self.files_root.clone(), &[], text)?;
         self.sync()?;
         Ok(stored)
+    }
+
+    /// Store a file as a document: a PDF's text page by page, anything else as
+    /// plain text. A path that is not absolute is looked up in the project
+    /// folder. A file inside that folder is linked to the document, so the
+    /// document is flagged when the file later changes.
+    pub fn store_file(&mut self, name: &str, path: &str, opts: StoreOptions<'_>) -> Result<(Stored, FileText)> {
+        let full = if Path::new(path).is_absolute() { PathBuf::from(path) } else { self.files_root.join(path) };
+        let size = std::fs::metadata(&full).map_err(|e| format!("cannot read {path}: {e}"))?.len();
+        if size > MAX_FILE_BYTES {
+            return Err(format!("{path} is {} MB; files over {} MB are not read", size >> 20, MAX_FILE_BYTES >> 20).into());
+        }
+        let read = file_text(&std::fs::read(&full).map_err(|e| format!("cannot read {path}: {e}"))?).map_err(|e| format!("{path}: {e}"))?;
+        let source = if opts.source.is_empty() { format!("file {path}") } else { opts.source.to_string() };
+        let stored = self.store.store_item_with(name, &read.text, StoreOptions { source: &source, ..opts })?;
+        let inside = full.canonicalize().ok().zip(self.files_root.canonicalize().ok()).and_then(|(f, root)| Some(f.strip_prefix(root).ok()?.to_string_lossy().into_owned()));
+        let named: Vec<&str> = inside.iter().map(String::as_str).collect();
+        self.store.link_files(name, &self.files_root.clone(), &named, "")?;
+        self.sync()?;
+        Ok((stored, read))
     }
 
     /// Link a note to the files it describes, besides those its text names.

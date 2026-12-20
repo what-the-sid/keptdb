@@ -126,8 +126,12 @@ CREATE TABLE manifest (version_id INTEGER NOT NULL, position INTEGER NOT NULL, h
 CREATE TABLE snapshots (name TEXT PRIMARY KEY, seq INTEGER NOT NULL, wall_ms INTEGER NOT NULL);
 ```
 
-- A document's text is split at every run of two or more newline characters.
-  Each piece is a passage; the run of newlines after it is its `separator`.
+- A document's text is split at every run of two or more newline characters,
+  and at every form feed (U+000C) with the newlines around it. Each piece is
+  a passage; the run after it is its `separator`.
+- A form feed ends a page, as in the text of a PDF. The page of a passage is
+  one more than the number of form feeds in the separators of the passages
+  before it in that version. A document with no form feed has no pages.
 - `passages.hash` is the BLAKE3 hash of the passage's UTF-8 bytes, as 64 lower
   case hexadecimal digits. Identical passages in any documents share one row.
 - A version's text is its manifest rows in `position` order, each passage

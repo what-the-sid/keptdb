@@ -36,6 +36,7 @@ export class Memory {
   ask(question: string, options?: { now?: When; means?: string; after?: unknown }): { ask(question: string, options?: { now?: When }): any; suggest(limit?: number): string[]; also_ask: string[]; answer: string; status: string; yes: boolean | null; values: string[]; subject: string | null; attribute: string | null; via: string; facts: Reply[]; held: Reply[]; passages: string[] }
   why(subject: string, attribute: string): string
   save(name: string, text: string, options?: { files?: string[]; source?: string; trust?: Trust }): number
+  saveFile(path: string, options?: { name?: string; source?: string; trust?: Trust }): number
   stale(): Record<string, string[]>
   confirm(name: string): number
   find(query: string, options?: { limit?: number }): string[]

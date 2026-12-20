@@ -30,7 +30,7 @@ pub use probes::{infer_pattern, Checked, Probe, ProbeResult, ProbeState};
 pub use links::{detect_paths, FileLink, FileState, Stale, MAX_LINKS};
 mod time;
 pub use time::{date_to_ms, ms_to_date, parse_time, show_time};
-pub use content::{query_terms, split_passages, Change, Match, PassageHit, PendingVersion, StoreOptions, Stored, Version};
+pub use content::{query_terms, split_passages, Change, PAGE_BREAK, Match, PassageHit, PendingVersion, StoreOptions, Stored, Version};
 use std::fmt;
 use std::path::Path;
 

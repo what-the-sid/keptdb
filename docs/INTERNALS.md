@@ -109,6 +109,13 @@ What a pattern read is cached in `probe_seen` by path, pattern and content hash.
 
 **Hooks.** `brief` prints current facts, disputes, unchecked probes and note names within a character budget. `recall` takes one message, answers it with `ask` and, when a model is loaded, the closest note above a threshold; it prints nothing unless confident. Both exit silently on any error.
 
+**PDFs and other files** (`keptdb-search/src/files.rs`). `file_text` turns a file's bytes into text to store: a PDF page by page, anything else as UTF-8. `Engine::store_file` stores it and links the file. The PDF reading is the `pdf` feature, on by default in the command line and the server and off in the phone library.
+
+- *Library.* `pdf-extract` (pure Rust, MIT). On five PDFs it and `pdf_oxide` were within two points of each other against `pdftotext`, and it brings 71 crates where the other brings 169. It can panic on a damaged file, so each page is read inside `catch_unwind`: a page that fails counts as a page without text, and a file that fails is an error.
+- *Pages.* Each page's text is followed by a form feed, and a form feed ends a passage the same way a blank line does. The page of a passage is then one more than the number of form feeds in the separators before it (`Store::page_of`). Nothing else is stored, so versions, rollback and snapshots keep their page numbers without extra work.
+- *Cleaning.* Per page: ligatures such as "ﬁ" are written out, a word hyphenated across two lines is joined when the second part starts in lower case, a one-line paragraph of up to 80 characters with no full stop is taken as a heading and kept with the paragraph under it, and a paragraph over 1,500 characters is cut at line ends into pieces of about 1,000.
+- *Not done.* No reading of pictures (scanned pages, photos), no table layout, no password. "independently-" at a line end followed by "supported" becomes "independentlysupported".
+
 ## Reading text for facts
 
 `keptdb-extract` turns stored text into facts. A small model (GLiNER2, run in
@@ -167,7 +174,7 @@ This is an internal test set, not a public benchmark. The check is
 
 ## Build and test
 
-`cargo test --workspace` runs 130 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
+`cargo test --workspace` runs 139 tests and needs no download. Four more are opt-in because they are slow or need a model: scan speed, retrieval quality, attribute matching, and the message test (see the comment at the top of each).
 
 ```bash
 cargo test

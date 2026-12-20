@@ -148,6 +148,23 @@ memory.find("how long should a recipe take")
 # ['Maya cooks for four on Sundays and likes meals under 40 minutes.']
 ```
 
+**`save_file`.** A PDF goes in the same way. Its text is read page by page, so a result can say which page it came from.
+
+```python
+memory.save_file("handbook.pdf")
+
+memory.find("paid leave")
+# ['Leave\nEmployees receive 25 days of paid leave each year.']
+
+hit = memory.search(query="paid leave")["results"][0]
+hit["item"], hit["page"]
+# ('handbook.pdf', 2)
+```
+
+A heading stays with the paragraph under it, which is why the result starts with "Leave". Saving the file again adds a new version only if its text changed, and `memory.stale()` lists the document once the file on disk has been edited. This needs no model and no download.
+
+Only text that is inside the PDF is read. A scanned page is a picture and has no text, and photos are not read at all; `save_file` says so instead of storing nothing quietly.
+
 ## What about "help me find recipes for Maya"?
 
 Writing recipes takes a language model: Claude, GPT, or one running locally. KeptDB is not a language model and does not replace yours. It is what your model reads first, so that it does not guess, and does not use what is out of date.
@@ -338,7 +355,7 @@ The `ask` and file rows above use no model. The two rows below that compare with
 | Looking up a fact | 0.1 ms |
 | Searching 1,000,000 passages | 2.3 ms |
 | Saving, safely flushed to disk | 243 per second (8,486 in fast mode) |
-| Size | 10 MB program, 30 MB optional model, about 80 MB of memory |
+| Size | 12 MB program, 30 MB optional model, about 80 MB of memory |
 
 | A project changed in 12 steps (edits, a branch switch and back, a rename, deleted files), 3 facts checked after each | Plain facts | Facts read from files |
 |---|---|---|
@@ -348,6 +365,14 @@ The `ask` and file rows above use no model. The two rows below that compare with
 
 The 6 warnings are the rename and the deleted files, where the value can no longer be read and KeptDB says so instead of guessing. Of 33 checks, 20 were skipped because the file had not changed and 5 reused an earlier reading of the same content (the branch switch).
 
+| PDFs: five files, 200 pages, 60,155 words | |
+|---|---|
+| Words a reference tool (`pdftotext`) reads that KeptDB stores | 98.6% |
+| Storing a 158-page manual (1,451 passages) | 0.3 s |
+| Added to the program by PDF reading | 1.7 MB |
+
+Three of the five files score 99.7% or more. The other two, typeset in 1994, score 93%: the file leaves out the space between some words, so they are stored run together.
+
 These are small test sets of our own, good for showing that the parts work. KeptDB has not yet been run on public benchmarks. Method and raw output: [bench/README.md](bench/README.md).
 
 ## Status
@@ -355,6 +380,7 @@ These are small test sets of our own, good for showing that the parts work. Kept
 Version 0.1, for desktops and servers. Be aware:
 
 - **Facts you save yourself are exact.** Turning free text into facts automatically is optional and imperfect: about one in six is wrong.
+- **PDFs are read as text.** Scanned pages and photos are not read, tables lose their columns, and a PDF locked with a password is refused.
 - **Phones are in progress.** Swift and Kotlin bindings exist and are tested on a Mac, not yet on a device.
 - **The file format may change** before 1.0, with a migration when it does.
 

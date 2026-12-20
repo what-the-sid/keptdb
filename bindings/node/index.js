@@ -157,6 +157,15 @@ class Memory {
     return this.call('store', { name, text, files, source, trust }).version
   }
 
+  /**
+   * Store a PDF or a plain text file as a document. Returns its version number.
+   * A PDF is read page by page, and `search` results from it carry the page
+   * number. A scanned page is a picture and has no text to read.
+   */
+  saveFile(path, { name, source, trust = 'document' } = {}) {
+    return this.call('store', { file: String(path), name, source, trust }).version
+  }
+
   /** Notes that may be out of date, as { name: ['src/export.ts changed', ...] }. */
   stale() {
     return Object.fromEntries(this.call('stale').map(n => [n.name, n.because]))

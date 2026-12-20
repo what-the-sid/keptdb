@@ -17,6 +17,9 @@ keptdb-extract = { version = "0.1.0", path = "../keptdb-extract" }
 serde_json = "1"
 
 [features]
+default = ["pdf"]
+# Store PDF files. On unless turned off; it adds no model and no download.
+pdf = ["keptdb-search/pdf"]
 # Use a Model2Vec embedding model for search by meaning.
 model2vec = ["keptdb-search/model2vec"]
 # Read stored documents for facts with the GLiNER2 model.

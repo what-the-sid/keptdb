@@ -88,6 +88,18 @@ test('documents keep versions and can be searched and forgotten', () => {
   assert.equal(again.grep('lunch').status, 'not_recorded')
 })
 
+test('a PDF is stored page by page', () => {
+  const memory = new Memory(join(folder, 'pdf.db'))
+  const handbook = join(__dirname, '..', '..', '..', 'tests', 'data', 'handbook.pdf')
+  assert.equal(memory.saveFile(handbook), 1)
+  assert.equal(memory.saveFile(handbook), 1)
+  assert.deepEqual(memory.find('paid leave'), ['Leave\nEmployees receive 25 days of paid leave each year.'])
+  const hit = memory.search('paid leave').results[0]
+  assert.deepEqual([hit.item, hit.page], ['handbook.pdf', 2])
+  assert.equal(memory.saveFile(handbook, { name: 'staff/handbook' }), 1)
+  assert.throws(() => memory.saveFile(join(folder, 'missing.pdf')), /cannot read/)
+})
+
 test('context gathers what is known about the subject of a request', () => {
   const memory = new Memory(join(folder, 'context.db'))
   memory.set('Maya', 'diet', 'vegan')

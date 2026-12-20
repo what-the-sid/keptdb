@@ -51,6 +51,26 @@ def check_facts(folder):
         raise AssertionError("an unknown attribute was accepted")
 
 
+def check_pdf(folder):
+    handbook = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "data", "handbook.pdf")
+    memory = Memory(os.path.join(folder, "pdf.db"))
+    assert memory.save_file(handbook) == 1
+    assert memory.save_file(handbook) == 1, "the same file again is not a new version"
+    assert memory.find("paid leave") == ["Leave\nEmployees receive 25 days of paid leave each year."]
+    hit = memory.search(query="paid leave")["results"][0]
+    assert (hit["item"], hit["page"]) == ("handbook.pdf", 2), hit
+    assert memory.search(query="local transport")["results"][0]["page"] == 3
+    assert memory.save_file(handbook, name="staff/handbook") == 1
+    photo = os.path.join(folder, "photo.jpg")
+    with open(photo, "wb") as f:
+        f.write(bytes([0xFF, 0xD8, 0xFF, 0xE0, 0, 16]))
+    try:
+        memory.save_file(photo)
+        raise AssertionError("a photo was stored")
+    except ValueError as e:
+        assert "not a PDF and not plain text" in str(e), e
+
+
 def check_context(folder):
     memory = Memory(os.path.join(folder, "context.db"))
     memory.set("Maya", "diet", "vegan", source="Maya, in chat")
@@ -219,6 +239,7 @@ if __name__ == "__main__":
         check_read_from(os.path.join(folder, "probes"))
         check_suggest(folder)
         check_context(folder)
+        check_pdf(folder)
         check_documents(folder)
         model = os.environ.get("KEPTDB_TEST_MODEL")
         if model:

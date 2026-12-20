@@ -224,6 +224,37 @@ The old value stays in `history`. If the line is renamed or the file deleted,
 the last value is kept and a warning says it could not be checked.
 `keptdb demo.db probes` lists these facts and `unprobe` stops reading one.
 
+## 12. Store a PDF
+
+`store` takes a PDF as well as a text file. This one is the three-page sample
+in the repository:
+
+```bash
+keptdb demo.db store handbook tests/data/handbook.pdf
+```
+
+```text
+handbook: version 1 (5 passages, 5 new)
+read 3 pages
+linked to: tests/data/handbook.pdf
+```
+
+`find` returns the passages that match, with the document and the page:
+
+```bash
+keptdb demo.db find paid leave
+```
+
+```text
+handbook, page 2: Leave
+Employees receive 25 days of paid leave each year.
+```
+
+The heading "Leave" is kept with the paragraph under it. Only text inside the
+PDF is read: a scanned page is a picture, and `store` reports how many pages
+had none. Because the file is linked, `keptdb demo.db stale` lists the
+document after the PDF changes, and storing it again adds version 2.
+
 ## Next
 
 - **Documents with versions:** `keptdb demo.db store notes notes.txt`, edit

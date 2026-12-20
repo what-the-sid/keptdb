@@ -28,11 +28,13 @@ const USAGE: &str = "usage: keptdb <file> <command>
   wordings                                    every taught wording
   unteach <words...>
   search <words...>
+  find <words...> [--model NAME]              the stored passages that best match, with the document and page
   check                                       verify the file, the log and stored content
 
   store <name> <file> [--trust T] [--source S] [--note N] [--files a,b]
-                                              store a document (use - for standard input). File paths in
-                                              its text, and those in --files, are linked to it
+                                              store a document from a text file or a PDF (use - for
+                                              standard input). File paths in its text, and those in
+                                              --files, are linked to it
   probe <subject> <attribute> <file> [pattern]
                                               read this fact from a file from now on. The pattern's first
                                               group captures the value; without one it is worked out from
@@ -94,6 +96,20 @@ fn delivered(args: &[String], model: Option<&str>, budget: Option<usize>, now: i
     if args[1] == "context" {
         let text = engine.context(&args[2..].join(" "), budget.unwrap_or(keptdb_search::BRIEF_CHARS), now).map_err(|e| e.to_string())?;
         return Ok(Some(text).filter(|t| !t.is_empty()));
+    }
+    if args[1] == "find" {
+        use keptdb_search::SearchStatus::*;
+        let found = engine.search(&args[2..].join(" "), &keptdb_search::SearchOptions::default()).map_err(|e| e.to_string())?;
+        let mut out = String::from(match found.status {
+            Found => "",
+            WeakMatch => "no close match; these only share some of the words:\n",
+            NotRecorded => "nothing stored matches\n",
+        });
+        for hit in &found.hits {
+            let page = engine.store.page_of(&hit.item, hit.position)?.map(|p| format!(", page {p}")).unwrap_or_default();
+            out.push_str(&format!("{}{page}: {}\n", hit.item, hit.text));
+        }
+        return Ok(Some(out));
     }
     if args[1] == "brief" {
         let brief = engine.brief(budget.unwrap_or(keptdb_search::BRIEF_CHARS)).map_err(|e| e.to_string())?;
@@ -163,7 +179,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", hook_settings(&args[0], model.as_deref()));
             return Ok(());
         }
-        "brief" | "recall" | "context" => {
+        "find" if args.len() < 3 => return Err("find needs the words to look for".into()),
+        "brief" | "recall" | "context" | "find" => {
             if std::path::Path::new(&args[0]).exists() {
                 if let Ok(Some(text)) = delivered(&args, model.as_deref(), budget, at.unwrap_or_else(now), &root) {
                     print!("{text}");
@@ -323,12 +340,21 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         ("store", [name, file]) => {
-            let text = if *file == "-" {
-                std::io::read_to_string(std::io::stdin())?
+            let read = if *file == "-" {
+                keptdb_search::FileText { text: std::io::read_to_string(std::io::stdin())?, pages: None, pages_without_text: vec![] }
             } else {
-                std::fs::read_to_string(file)?
+                let size = std::fs::metadata(file).map_err(|e| format!("cannot read {file}: {e}"))?.len();
+                if size > keptdb_search::MAX_FILE_BYTES {
+                    return Err(format!("{file} is {} MB; files over {} MB are not read", size >> 20, keptdb_search::MAX_FILE_BYTES >> 20).into());
+                }
+                keptdb_search::file_text(&std::fs::read(file)?).map_err(|e| format!("{file}: {e}"))?
             };
-            let named: Vec<&str> = files.split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
+            let text = read.text;
+            let mut named: Vec<&str> = files.split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
+            // A file inside the project folder is linked to its stored text, so that
+            // the text is flagged when the file changes.
+            let inside = std::path::Path::new(file).canonicalize().ok().zip(root.canonicalize().ok()).and_then(|(f, r)| Some(f.strip_prefix(r).ok()?.to_string_lossy().into_owned()));
+            named.extend(inside.as_deref());
             store.check_files(&root, &named)?;
             let r = store.store_item_with(name, &text, StoreOptions { trust, source: &source, note: &note })?;
             let linked = store.link_files(name, &root, &named, &text)?;
@@ -336,6 +362,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{name}: version {} ({} passages, {} new)", r.version.number, r.version.passages, r.new_passages);
             } else {
                 println!("{name}: unchanged, still version {}", r.version.number);
+            }
+            if let Some(pages) = read.pages {
+                match read.pages_without_text.len() {
+                    0 => println!("read {pages} pages"),
+                    n => println!("read {pages} pages; {n} had no text (scanned or blank): {}", read.pages_without_text.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ")),
+                }
             }
             if !linked.is_empty() {
                 println!("linked to: {}", linked.join(", "));

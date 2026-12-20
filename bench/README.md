@@ -13,7 +13,7 @@ Results go to `bench/results/<date>/`. `machine.txt` records the machine.
 
 | File | What it measures | Test |
 |---|---|---|
-| `tests.txt` | The 130 correctness tests | `cargo test --workspace` |
+| `tests.txt` | The 139 correctness tests | `cargo test --workspace` |
 | `write-speed.txt` | Writes per second, full flush and fast | `keptdb <file> bench 2000` |
 | `scan-speed.txt` | Query time over 1,000,000 vectors | `keptdb-search/tests/engine.rs` |
 | `retrieval.txt` | Right passage first, by search method | `keptdb-search/tests/quality.rs` |
@@ -52,6 +52,21 @@ These two are ordinary tests and need no model. Run them with `--nocapture` to s
 | Probe runs: parsed / reused from an earlier reading / skipped | 8 / 5 / 20 | same |
 
 The 12 changes are edits, a reformat, a branch switch and back, a rename and two deleted files. The taught wordings were chosen knowing the questions, and the project is one we wrote, so both show that the mechanism works, not how it does on other people's data.
+
+## PDFs
+
+Not part of `bench/run.sh`: the files are ones that ship with macOS (four Bash manuals and a one-page product guide), so the run is by hand. Each was stored with `keptdb <file> store`, read back with `read`, and compared with the output of `pdftotext`: of the words of three or more letters that `pdftotext` gives, the share that is also in the stored text, counting repeats.
+
+| File | Pages | Words | Also stored |
+|---|---|---|---|
+| Bash reference manual | 158 | 41,368 | 99.8% |
+| Bash builtins | 17 | 7,307 | 99.7% |
+| Product guide | 1 | 284 | 100.0% |
+| Bash article (1994) | 11 | 5,157 | 93.6% |
+| Bash paper (1994) | 13 | 6,039 | 93.3% |
+| All five | 200 | 60,155 | 98.6% |
+
+The two 1994 files leave out the space between some words, and those words are stored run together ("overshfor"). Storing the 158-page manual took 0.3 s and made 1,451 passages. The command line program is 6.6 MB with PDF reading and 4.9 MB without. Scanned PDFs were not measured, because they are not read.
 
 ## Agent sessions
 

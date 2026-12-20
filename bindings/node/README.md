@@ -35,6 +35,7 @@ No model is needed for any of this, or for `ask` below.
 | `teach(wording, attribute)` | Teach `ask` a wording: `teach('eat', 'diet')`. `wordings()` lists them, `unteach` removes one |
 | `set(..., { readFrom: 'src/config.ts' })` | A fact that a file states. It is read from the file before every answer; `probes()` lists them |
 | `save(name, text, { files })` | A note, or a new version of it, linked to the files it describes. `stale()` lists notes whose files changed; `confirm(name)` clears one |
+| `saveFile(path, { name })` | Store a PDF or a text file. A PDF is read page by page; `search(query).results` carry `page` |
 | `find(query)` | The passages that best match, as text |
 
 ```js
@@ -56,6 +57,21 @@ memory.ask('What does maya eat?').answer   // "maya's diet is vegan, since 2026-
 holds several; `remove` ends a value. Both take `{ since, source, trust }`. A
 less trusted source cannot replace a more trusted one: its value is held, and
 `fact(...)` reports `conflicting`.
+
+## PDFs
+
+```js
+memory.saveFile('handbook.pdf')            // the document is named after the file
+
+memory.find('paid leave')
+// [ 'Leave\nEmployees receive 25 days of paid leave each year.' ]
+
+const hit = memory.search('paid leave').results[0]
+;[hit.item, hit.page]
+// [ 'handbook.pdf', 2 ]
+```
+
+No model is needed. Only text inside the PDF is read: a scanned page is a picture and has none, and a file with no text at all throws.
 
 ## With your language model
 

@@ -87,6 +87,8 @@ memory.find("how long should a recipe take", limit=1)
 
 The question shares no keyword with the note it found. That is the optional embedding model at work: open the file with `Memory("assistant.db", model="minishlab/potion-base-8M")` (30 MB, downloaded once). Without it, `find` matches the words in the note: "meals under 40 minutes" finds the same passage, but "how long should a recipe take" returns the half-marathon passage, which is wrong. That gap is the reason to add the model once you keep notes. Saving under the same name again stores a new version and keeps the old one.
 
+A PDF is stored the same way, with `memory.save_file("handbook.pdf")`. Its text is read page by page, and each result of `memory.search(query=...)` carries the `page` it came from. Scanned pages have no text to read.
+
 **8. Ask in plain words.** You do not have to know the attribute's name. `ask` reads the question, and an answer can be asked a follow-up.
 
 ```python

@@ -351,3 +351,25 @@ fn stored_documents_are_read_for_facts_in_the_background() {
     drop(tools);
     reader.join().unwrap();
 }
+
+#[cfg(feature = "pdf")]
+#[test]
+fn store_reads_a_pdf_and_search_gives_the_page() {
+    let t = Temp::new("pdf");
+    let mut tools = tools(&t);
+    let handbook = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/data/handbook.pdf");
+    let stored = ok(&mut tools, "store", json!({ "file": handbook, "source": "HR" }));
+    assert_eq!((&stored["name"], &stored["pages"], &stored["passages"], &stored["version"]), (&json!("handbook.pdf"), &json!(3), &json!(5), &json!(1)));
+    assert!(stored.get("pages_without_text").is_none());
+
+    let found = ok(&mut tools, "search", json!({ "query": "paid leave" }));
+    assert_eq!((&found["status"], &found["results"][0]["item"], &found["results"][0]["page"]), (&json!("found"), &json!("handbook.pdf"), &json!(2)));
+    assert_eq!(ok(&mut tools, "grep", json!({ "text": "2,000 dollars" }))["results"][0]["page"], 3);
+
+    // A document stored as text has no page, and 'text' and 'file' do not mix.
+    ok(&mut tools, "store", json!({ "name": "notes", "text": "Paid leave is booked through the staff portal." }));
+    let notes = ok(&mut tools, "grep", json!({ "text": "staff portal" }));
+    assert!(notes["results"][0].get("page").is_none());
+    assert!(tools.call("store", &json!({ "name": "x", "text": "a", "file": handbook })).unwrap_err().contains("not both"));
+    assert!(tools.call("store", &json!({ "file": "no/such/file.pdf" })).unwrap_err().contains("cannot read no/such/file.pdf"));
+}

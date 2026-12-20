@@ -125,7 +125,8 @@ impl Engine {
         } else {
             format!(" [May be out of date: {} since this was written. Check the file.]", stale.iter().map(|s| s.describe()).collect::<Vec<_>>().join(", "))
         };
-        Ok(format!("Note {}: {}{warning}", hit.item, clip(&hit.text, 300)))
+        let page = self.store.page_of(&hit.item, hit.position)?.map(|p| format!(", page {p}")).unwrap_or_default();
+        Ok(format!("Note {}{page}: {}{warning}", hit.item, clip(&hit.text, 300)))
     }
 
     /// What the store holds about a message, or `None`. It answers only when
